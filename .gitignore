@@ -1,0 +1,8 @@
+__pycache__/
+.DS_Store
+.idea
+
+# Rohdaten und Berichte
+/data/
+# Erzeugte Spieldaten
+web/data/

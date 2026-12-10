@@ -1,0 +1,63 @@
+{
+ "_hilfe": "Nach Änderungen: python3 tools/build_data.py. Schwierigkeit: 1 leicht, 2 mittel, 3 schwer.",
+ "ortsteile": {
+  "leicht": ["Zentrum", "Südvorstadt", "Connewitz", "Plagwitz", "Schleußig", "Lindenau", "Gohlis-Süd", "Reudnitz-Thonberg", "Stötteritz", "Leutzsch", "Eutritzsch", "Grünau-Mitte", "Paunsdorf", "Zentrum-Süd", "Zentrum-Ost", "Probstheida"],
+  "schwer": ["Thekla", "Heiterblick", "Seehausen", "Plaußig-Portitz", "Hartmannsdorf-Knautnaundorf", "Althen-Kleinpösna", "Baalsdorf", "Meusdorf", "Lausen-Grünau", "Grünau-Siedlung", "Burghausen-Rückmarsdorf", "Miltitz", "Lützschena-Stahmeln", "Knautkleeberg-Knauthain", "Dölitz-Dösen", "Neulindenau", "Zentrum-Nordwest", "Mockau-Nord", "Schönefeld-Ost", "Sellerhausen-Stünz", "Anger-Crottendorf", "Holzhausen", "Lindenthal"]
+ },
+ "linien": {
+  "strassenbahn_ref": "^[0-9]{1,2}$",
+  "bus_ref": "^[0-9]{2}$",
+  "sbahn_ref": "^S ?[0-9]{1,2}X?$",
+  "strassenbahn_leicht": ["1", "3", "4", "7", "10", "11", "16"],
+  "bus_mittel": ["60", "70", "74", "89", "90"],
+  "sbahn_schwierigkeit": 2
+ },
+ "strassen": {
+  "gruppenabstand_m": 120,
+  "laenge_leicht_m": 2500,
+  "laenge_mittel_m": 900
+ },
+ "haltestellen": {
+  "gruppenabstand_m": 350,
+  "leicht_ab_linien": 5
+ },
+ "natur": {
+  "min_wasser_m2": 1500,
+  "min_park_m2": 2500,
+  "min_wald_m2": 6000,
+  "min_kleingarten_m2": 4000,
+  "min_friedhof_m2": 3000
+ },
+ "fluesse": {
+  "automatisch": true,
+  "min_laenge_m": 1500,
+  "ausschluss": "Hochwasser|Ablauf|Zulauf|Abschlag|^Mühlgraben$|verrohrt|^Ehemalig",
+  "leicht_ab_m": 8000,
+  "mittel_ab_m": 3000,
+  "radius_m": 60,
+  "leicht": ["Weiße Elster", "Pleiße", "Parthe"],
+  "baeche": true,
+  "gleiche_namen": {"Östliche Rietschke": "Östliche Rietzschke"}
+ },
+ "waelder": {
+  "automatisch": true,
+  "min_flaeche_m2": 50000,
+  "mittel_ab_m2": 500000,
+  "radius_m": 60,
+  "leicht": [],
+  "ausschluss": "Aufforstung|[Pp]flanzung|Ausgleichsfläche|Baumschule|Weihnachtsbaum|Deponie|Freibad|Erdheilungsplatz|^\""
+ },
+ "kleingaerten": {
+  "automatisch": true,
+  "min_flaeche_m2": 10000,
+  "mittel_ab_m2": 100000,
+  "radius_m": 60,
+  "ausschluss": "^ehem|^Gartenanlage$|^Kleingärten$|^Kleingartenanlage$|^Anlage [\\w-]+$|^Privatgärten$"
+ },
+ "kultur": {
+  "automatisch": true,
+  "schwierigkeit": 3,
+  "radius_m": 60,
+  "ausschluss": "^(?!Theatrium).*e\\.\\s?V\\b|Heimatverein|Stiftung|Kunstschule|Abendakademie|Jugendhaus|^Atelier|^Studio |^Kunstraum|^Kunstverein|Kunst Werk|Archiv|^\\.mpeg$|^Atari$|^Torsten Domula$|^kopfsalat$|^unARTig$|^Malwerk$|^Naund$|^Goldfisch$|^Glasfabrik$|^Wilde Hilde$|^IceLab|^Kulturwarenfabrik$|^Kulturwerkstatt KAOS$|^Tanklager West$|Projektraum|^Betterrun$|\\[LTT\\]"
+ }
+}

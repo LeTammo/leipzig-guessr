@@ -1,0 +1,1399 @@
+{
+ "_hilfe": "Felder und Beispiele: siehe README.md. Danach: python3 tools/build_data.py",
+ "orte": [
+  {
+   "id": "augustusplatz",
+   "name": "Augustusplatz",
+   "kategorie": "Platz",
+   "schwierigkeit": 1,
+   "radius_m": 60,
+   "osm": {
+    "name": "Augustusplatz",
+    "tags": [ { "place": "square" }, { "highway": "pedestrian" }, { "area": "yes" }, {} ]
+   }
+  },
+  {
+   "id": "markt",
+   "name": "Markt",
+   "kategorie": "Platz",
+   "schwierigkeit": 1,
+   "radius_m": 50,
+   "osm": {
+    "name": "Markt",
+    "tags": [ { "place": "square" }, { "highway": "pedestrian" }, { "area": "yes" }, {} ]
+   }
+  },
+  {
+   "id": "richard-wagner-platz",
+   "name": "Richard-Wagner-Platz",
+   "kategorie": "Platz",
+   "schwierigkeit": 2,
+   "radius_m": 50,
+   "osm": {
+    "name": "Richard-Wagner-Platz",
+    "tags": [ { "place": "square" }, { "highway": "pedestrian" }, { "area": "yes" }, {} ]
+   }
+  },
+  {
+   "id": "naschmarkt",
+   "name": "Naschmarkt",
+   "kategorie": "Platz",
+   "schwierigkeit": 2,
+   "radius_m": 40,
+   "osm": {
+    "name": "Naschmarkt",
+    "tags": [ { "place": "square" }, { "highway": "pedestrian" }, { "area": "yes" }, {} ]
+   }
+  },
+  {
+   "id": "thomaskirchhof",
+   "name": "Thomaskirchhof",
+   "kategorie": "Platz",
+   "schwierigkeit": 2,
+   "radius_m": 40,
+   "osm": {
+    "name": "Thomaskirchhof",
+    "tags": [ { "place": "square" }, { "highway": "pedestrian" }, { "area": "yes" }, {} ]
+   }
+  },
+  {
+   "id": "nikolaikirchhof",
+   "name": "Nikolaikirchhof",
+   "kategorie": "Platz",
+   "schwierigkeit": 2,
+   "radius_m": 40,
+   "osm": {
+    "name": "Nikolaikirchhof",
+    "tags": [ { "place": "square" }, { "highway": "pedestrian" }, { "area": "yes" }, {} ]
+   }
+  },
+  {
+   "id": "burgplatz",
+   "name": "Burgplatz",
+   "kategorie": "Platz",
+   "schwierigkeit": 3,
+   "radius_m": 40,
+   "osm": {
+    "name": "Burgplatz",
+    "tags": [ { "place": "square" }, { "highway": "pedestrian" }, { "area": "yes" }, {} ]
+   }
+  },
+  {
+   "id": "wilhelm-leuschner-platz",
+   "name": "Wilhelm-Leuschner-Platz",
+   "kategorie": "Platz",
+   "schwierigkeit": 2,
+   "radius_m": 60,
+   "osm": {
+    "name": "Wilhelm-Leuschner-Platz",
+    "tags": [ { "place": "square" }, { "highway": "pedestrian" }, { "area": "yes" }, {} ]
+   }
+  },
+  {
+   "id": "johannisplatz",
+   "name": "Johannisplatz",
+   "kategorie": "Platz",
+   "schwierigkeit": 3,
+   "radius_m": 50,
+   "osm": {
+    "name": "Johannisplatz",
+    "tags": [ { "place": "square" }, { "highway": "pedestrian" }, { "area": "yes" }, {} ]
+   }
+  },
+  {
+   "id": "rossplatz",
+   "name": "Roßplatz",
+   "kategorie": "Platz",
+   "schwierigkeit": 3,
+   "radius_m": 50,
+   "osm": {
+    "name": "Roßplatz",
+    "tags": [ { "place": "square" }, { "highway": "pedestrian" }, { "area": "yes" }, {} ]
+   }
+  },
+  {
+   "id": "flossplatz",
+   "name": "Floßplatz",
+   "kategorie": "Platz",
+   "schwierigkeit": 3,
+   "radius_m": 50,
+   "osm": {
+    "name": "Floßplatz",
+    "tags": [ { "place": "square" }, { "highway": "pedestrian" }, { "area": "yes" }, {} ]
+   }
+  },
+  {
+   "id": "nordplatz",
+   "name": "Nordplatz",
+   "kategorie": "Platz",
+   "schwierigkeit": 2,
+   "radius_m": 50,
+   "osm": {
+    "name": "Nordplatz",
+    "tags": [ { "place": "square" }, { "highway": "pedestrian" }, { "area": "yes" }, {} ]
+   }
+  },
+  {
+   "id": "lindenauer-markt",
+   "name": "Lindenauer Markt",
+   "kategorie": "Platz",
+   "schwierigkeit": 2,
+   "radius_m": 50,
+   "osm": {
+    "name": "Lindenauer Markt",
+    "tags": [ { "place": "square" }, { "highway": "pedestrian" }, { "area": "yes" }, {} ]
+   }
+  },
+  {
+   "id": "waldplatz",
+   "name": "Waldplatz",
+   "kategorie": "Platz",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Waldplatz",
+    "tags": [ { "place": "square" }, { "highway": "pedestrian" }, { "area": "yes" }, {} ]
+   }
+  },
+  {
+   "id": "simsonplatz",
+   "name": "Simsonplatz",
+   "kategorie": "Platz",
+   "schwierigkeit": 3,
+   "radius_m": 50,
+   "osm": {
+    "name": "Simsonplatz",
+    "tags": [ { "place": "square" }, { "highway": "pedestrian" }, { "area": "yes" }, {} ]
+   }
+  },
+  {
+   "id": "huygensplatz",
+   "name": "Huygensplatz",
+   "kategorie": "Platz",
+   "schwierigkeit": 3,
+   "radius_m": 50,
+   "osm": {
+    "name": "Huygensplatz",
+    "tags": [ { "place": "square" }, { "highway": "pedestrian" }, { "area": "yes" }, {} ]
+   }
+  },
+  {
+   "id": "volkmarsdorfer-markt",
+   "name": "Volkmarsdorfer Markt",
+   "kategorie": "Platz",
+   "schwierigkeit": 3,
+   "radius_m": 50,
+   "osm": {
+    "name": "Volkmarsdorfer Markt",
+    "tags": [ { "place": "square" }, { "highway": "pedestrian" }, { "area": "yes" }, {} ]
+   }
+  },
+  {
+   "id": "connewitzer-kreuz",
+   "name": "Connewitzer Kreuz",
+   "kategorie": "Platz",
+   "schwierigkeit": 2,
+   "radius_m": 150,
+   "osm": {
+    "name": "Connewitzer Kreuz",
+    "tags": [ {} ]
+   }
+  },
+  {
+   "id": "voelkerschlachtdenkmal",
+   "name": "Völkerschlachtdenkmal",
+   "kategorie": "Sehenswürdigkeit",
+   "schwierigkeit": 1,
+   "radius_m": 120,
+   "osm": {
+    "name": "Völkerschlachtdenkmal",
+    "tags": [ { "historic": "memorial" }, { "historic": "monument" }, { "tourism": "attraction" }, {} ]
+   }
+  },
+  {
+   "id": "altes-rathaus",
+   "name": "Altes Rathaus",
+   "kategorie": "Sehenswürdigkeit",
+   "schwierigkeit": 1,
+   "radius_m": 60,
+   "osm": {
+    "name": "Altes Rathaus",
+    "tags": [ { "building": "*" }, { "tourism": "*" }, { "historic": "*" }, { "amenity": "*" }, {} ]
+   }
+  },
+  {
+   "id": "neues-rathaus",
+   "name": "Neues Rathaus",
+   "kategorie": "Sehenswürdigkeit",
+   "schwierigkeit": 1,
+   "radius_m": 60,
+   "osm": {
+    "name": "Neues Rathaus",
+    "tags": [ { "amenity": "townhall" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "alte-boerse",
+   "name": "Alte Börse",
+   "kategorie": "Sehenswürdigkeit",
+   "schwierigkeit": 2,
+   "radius_m": 50,
+   "osm": {
+    "name": "Alte Börse",
+    "namen": ["Alte Handelsbörse"],
+    "suche": "Börse",
+    "tags": [ { "building": "*" }, { "historic": "*" }, { "tourism": "*" }, {} ]
+   }
+  },
+  {
+   "id": "thomaskirche",
+   "name": "Thomaskirche",
+   "kategorie": "Kirche",
+   "schwierigkeit": 1,
+   "radius_m": 60,
+   "osm": {
+    "name": "Thomaskirche",
+    "tags": [ { "amenity": "place_of_worship" }, { "building": "church" }, {} ]
+   }
+  },
+  {
+   "id": "nikolaikirche",
+   "name": "Nikolaikirche",
+   "kategorie": "Kirche",
+   "schwierigkeit": 1,
+   "radius_m": 60,
+   "osm": {
+    "name": "Nikolaikirche",
+    "tags": [ { "amenity": "place_of_worship" }, { "building": "church" }, {} ]
+   }
+  },
+  {
+   "id": "peterskirche",
+   "name": "Peterskirche",
+   "kategorie": "Kirche",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Peterskirche",
+    "tags": [ { "amenity": "place_of_worship" }, { "building": "church" }, {} ]
+   }
+  },
+  {
+   "id": "propsteikirche-st-trinitatis",
+   "name": "Propsteikirche St. Trinitatis",
+   "kategorie": "Kirche",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Propsteikirche St. Trinitatis",
+    "namen": ["Propsteikirche"],
+    "tags": [ { "amenity": "place_of_worship" }, { "building": "church" }, {} ]
+   }
+  },
+  {
+   "id": "russische-gedaechtniskirche",
+   "name": "Russische Gedächtniskirche",
+   "kategorie": "Kirche",
+   "schwierigkeit": 2,
+   "radius_m": 60,
+   "osm": {
+    "name": "Russische Gedächtniskirche",
+    "namen": ["Russische Kirche", "St.-Alexij-Gedächtniskirche zur Russischen Ehre", "Russisch-Orthodoxe Kirche St. Alexij"],
+    "tags": [ { "amenity": "place_of_worship" }, { "building": "church" }, {} ]
+   }
+  },
+  {
+   "id": "gewandhaus",
+   "name": "Gewandhaus",
+   "kategorie": "Kultur",
+   "schwierigkeit": 1,
+   "radius_m": 60,
+   "osm": {
+    "name": "Gewandhaus",
+    "namen": ["Gewandhaus zu Leipzig", "Neues Gewandhaus"],
+    "tags": [ { "amenity": "concert_hall" }, { "amenity": "theatre" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "oper-leipzig",
+   "name": "Oper Leipzig",
+   "kategorie": "Kultur",
+   "schwierigkeit": 1,
+   "radius_m": 60,
+   "osm": {
+    "name": "Oper Leipzig",
+    "namen": ["Opernhaus", "Opernhaus Leipzig"],
+    "tags": [ { "amenity": "theatre" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "city-hochhaus",
+   "name": "City-Hochhaus",
+   "kategorie": "Sehenswürdigkeit",
+   "schwierigkeit": 1,
+   "radius_m": 60,
+   "osm": {
+    "name": "City-Hochhaus",
+    "namen": ["City-Hochhaus Leipzig", "Uniriese", "Panorama Tower"],
+    "tags": [ { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "krochhochhaus",
+   "name": "Krochhochhaus",
+   "kategorie": "Sehenswürdigkeit",
+   "schwierigkeit": 3,
+   "radius_m": 50,
+   "osm": {
+    "name": "Krochhochhaus",
+    "namen": ["Kroch-Hochhaus", "Krochhaus"],
+    "tags": [ { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "wintergartenhochhaus",
+   "name": "Wintergartenhochhaus",
+   "kategorie": "Sehenswürdigkeit",
+   "schwierigkeit": 3,
+   "radius_m": 50,
+   "osm": {
+    "name": "Wintergartenhochhaus",
+    "namen": ["Wintergarten-Hochhaus"],
+    "tags": [ { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "maedlerpassage",
+   "name": "Mädlerpassage",
+   "kategorie": "Sehenswürdigkeit",
+   "schwierigkeit": 2,
+   "radius_m": 50,
+   "osm": {
+    "name": "Mädlerpassage",
+    "namen": ["Mädler-Passage"],
+    "tags": [ { "building": "*" }, { "highway": "*" }, {} ]
+   }
+  },
+  {
+   "id": "specks-hof",
+   "name": "Specks Hof",
+   "kategorie": "Sehenswürdigkeit",
+   "schwierigkeit": 3,
+   "radius_m": 50,
+   "osm": {
+    "name": "Specks Hof",
+    "tags": [ { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "auerbachs-keller",
+   "name": "Auerbachs Keller",
+   "kategorie": "Sehenswürdigkeit",
+   "schwierigkeit": 2,
+   "radius_m": 50,
+   "osm": {
+    "name": "Auerbachs Keller",
+    "tags": [ { "amenity": "restaurant" }, {} ]
+   }
+  },
+  {
+   "id": "bundesverwaltungsgericht",
+   "name": "Bundesverwaltungsgericht",
+   "kategorie": "Sehenswürdigkeit",
+   "schwierigkeit": 2,
+   "radius_m": 80,
+   "osm": {
+    "name": "Bundesverwaltungsgericht",
+    "namen": ["Reichsgerichtsgebäude"],
+    "tags": [ { "building": "*" }, { "office": "government" }, { "amenity": "courthouse" }, {} ]
+   }
+  },
+  {
+   "id": "deutsche-nationalbibliothek",
+   "name": "Deutsche Nationalbibliothek",
+   "kategorie": "Bildung",
+   "schwierigkeit": 2,
+   "radius_m": 100,
+   "osm": {
+    "name": "Deutsche Nationalbibliothek",
+    "tags": [ { "amenity": "library" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "panometer",
+   "name": "Panometer",
+   "kategorie": "Kultur",
+   "schwierigkeit": 2,
+   "radius_m": 60,
+   "osm": {
+    "name": "Panometer",
+    "namen": ["Panometer Leipzig"],
+    "tags": [ { "tourism": "museum" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "bayerischer-bahnhof-portikus",
+   "name": "Bayerischer Bahnhof (Portikus)",
+   "kategorie": "Sehenswürdigkeit",
+   "schwierigkeit": 2,
+   "radius_m": 80,
+   "osm": {
+    "name": "Bayerischer Bahnhof",
+    "tags": [ { "historic": "*" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "moritzbastei",
+   "name": "Moritzbastei",
+   "kategorie": "Kultur",
+   "schwierigkeit": 2,
+   "radius_m": 60,
+   "osm": {
+    "name": "Moritzbastei",
+    "tags": [ { "amenity": "nightclub" }, { "amenity": "arts_centre" }, { "amenity": "theatre" }, { "amenity": "events_venue" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "paulinum",
+   "name": "Paulinum",
+   "kategorie": "Bildung",
+   "schwierigkeit": 2,
+   "radius_m": 60,
+   "osm": {
+    "name": "Paulinum",
+    "namen": ["Paulinum – Aula und Universitätskirche St. Pauli", "Universitätskirche St. Pauli"],
+    "tags": [ { "building": "*" }, { "amenity": "*" }, {} ]
+   }
+  },
+  {
+   "id": "grassimuseum",
+   "name": "Grassimuseum",
+   "kategorie": "Museum",
+   "schwierigkeit": 2,
+   "radius_m": 80,
+   "osm": {
+    "name": "Grassimuseum",
+    "namen": ["GRASSI Museum", "Grassi-Museum", "GRASSI Museum für Angewandte Kunst"],
+    "tags": [ { "tourism": "museum" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "museum-der-bildenden-kuenste",
+   "name": "Museum der bildenden Künste",
+   "kategorie": "Museum",
+   "schwierigkeit": 2,
+   "radius_m": 60,
+   "osm": {
+    "name": "Museum der bildenden Künste",
+    "namen": ["Museum der bildenden Künste Leipzig", "MdbK", "Museum der Bildenden Künste", "Bildermuseum"],
+    "suche": "bildenden Künste|Bildermuseum",
+    "tags": [ { "tourism": "museum" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "zeitgeschichtliches-forum",
+   "name": "Zeitgeschichtliches Forum",
+   "kategorie": "Museum",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Zeitgeschichtliches Forum",
+    "namen": ["Zeitgeschichtliches Forum Leipzig"],
+    "tags": [ { "tourism": "museum" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "museum-in-der-runden-ecke",
+   "name": "Museum in der „Runden Ecke“",
+   "kategorie": "Museum",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Museum in der „Runden Ecke“",
+    "namen": ["Runde Ecke", "Gedenkstätte Museum in der „Runden Ecke“", "Museum in der \"Runden Ecke\""],
+    "tags": [ { "tourism": "museum" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "bach-museum",
+   "name": "Bach-Museum",
+   "kategorie": "Museum",
+   "schwierigkeit": 3,
+   "radius_m": 50,
+   "osm": {
+    "name": "Bach-Museum",
+    "namen": ["Bach-Museum Leipzig", "Bachmuseum"],
+    "tags": [ { "tourism": "museum" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "mendelssohn-haus",
+   "name": "Mendelssohn-Haus",
+   "kategorie": "Museum",
+   "schwierigkeit": 3,
+   "radius_m": 50,
+   "osm": {
+    "name": "Mendelssohn-Haus",
+    "namen": ["Mendelssohn-Haus Leipzig"],
+    "tags": [ { "tourism": "museum" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "schillerhaus",
+   "name": "Schillerhaus",
+   "kategorie": "Museum",
+   "schwierigkeit": 3,
+   "radius_m": 50,
+   "osm": {
+    "name": "Schillerhaus",
+    "tags": [ { "tourism": "museum" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "naturkundemuseum",
+   "name": "Naturkundemuseum",
+   "kategorie": "Museum",
+   "schwierigkeit": 3,
+   "radius_m": 50,
+   "osm": {
+    "name": "Naturkundemuseum",
+    "namen": ["Naturkundemuseum Leipzig"],
+    "tags": [ { "tourism": "museum" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "gohliser-schloesschen",
+   "name": "Gohliser Schlösschen",
+   "kategorie": "Sehenswürdigkeit",
+   "schwierigkeit": 2,
+   "radius_m": 80,
+   "osm": {
+    "name": "Gohliser Schlösschen",
+    "namen": ["Gohliser Schlößchen"],
+    "tags": [ { "building": "*" }, { "historic": "*" }, { "tourism": "*" }, {} ]
+   }
+  },
+  {
+   "id": "stadtbad",
+   "name": "Stadtbad",
+   "kategorie": "Sehenswürdigkeit",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Stadtbad",
+    "namen": ["Stadtbad Leipzig"],
+    "tags": [ { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "kunstkraftwerk",
+   "name": "Kunstkraftwerk",
+   "kategorie": "Kultur",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Kunstkraftwerk",
+    "namen": ["Kunstkraftwerk Leipzig"],
+    "tags": [ { "tourism": "*" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "baumwollspinnerei",
+   "name": "Baumwollspinnerei",
+   "kategorie": "Kultur",
+   "schwierigkeit": 2,
+   "radius_m": 120,
+   "osm": {
+    "name": "Baumwollspinnerei",
+    "namen": ["Spinnerei", "Leipziger Baumwollspinnerei"],
+    "tags": [ { "landuse": "*" }, { "tourism": "*" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "schauspiel-leipzig",
+   "name": "Schauspiel Leipzig",
+   "kategorie": "Kultur",
+   "schwierigkeit": 2,
+   "radius_m": 60,
+   "osm": {
+    "name": "Schauspiel Leipzig",
+    "namen": ["Schauspielhaus", "Schauspielhaus Leipzig"],
+    "tags": [ { "amenity": "theatre" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "musikalische-komoedie",
+   "name": "Musikalische Komödie",
+   "kategorie": "Kultur",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Musikalische Komödie",
+    "tags": [ { "amenity": "theatre" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "werk-2",
+   "name": "Werk 2",
+   "kategorie": "Kultur",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Werk 2",
+    "namen": ["WERK 2", "Werk II", "Kulturfabrik Werk 2"],
+    "tags": [ { "amenity": "nightclub" }, { "amenity": "arts_centre" }, { "amenity": "theatre" }, { "amenity": "events_venue" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "conne-island",
+   "name": "Conne Island",
+   "kategorie": "Kultur",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Conne Island",
+    "tags": [ { "amenity": "nightclub" }, { "amenity": "arts_centre" }, { "amenity": "theatre" }, { "amenity": "events_venue" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "nato",
+   "name": "naTo",
+   "kategorie": "Kultur",
+   "schwierigkeit": 3,
+   "radius_m": 50,
+   "osm": {
+    "name": "naTo",
+    "namen": ["Die naTo", "naTo Leipzig", "NaTo", "Die NaTo"],
+    "suche": "^(die )?nato( |$)",
+    "tags": [ { "amenity": "nightclub" }, { "amenity": "arts_centre" }, { "amenity": "theatre" }, { "amenity": "events_venue" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "felsenkeller",
+   "name": "Felsenkeller",
+   "kategorie": "Kultur",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Felsenkeller",
+    "namen": ["Felsenkeller Leipzig"],
+    "tags": [ { "amenity": "nightclub" }, { "amenity": "arts_centre" }, { "amenity": "theatre" }, { "amenity": "events_venue" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "taeubchenthal",
+   "name": "Täubchenthal",
+   "kategorie": "Kultur",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Täubchenthal",
+    "tags": [ { "amenity": "nightclub" }, { "amenity": "arts_centre" }, { "amenity": "theatre" }, { "amenity": "events_venue" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "distillery",
+   "name": "Distillery",
+   "kategorie": "Kultur",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Distillery",
+    "tags": [ { "amenity": "nightclub" }, { "amenity": "arts_centre" }, { "amenity": "theatre" }, { "amenity": "events_venue" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "kohlrabizirkus",
+   "name": "Kohlrabizirkus",
+   "kategorie": "Sehenswürdigkeit",
+   "schwierigkeit": 3,
+   "radius_m": 80,
+   "osm": {
+    "name": "Kohlrabizirkus",
+    "tags": [ { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "alte-messe",
+   "name": "Alte Messe",
+   "kategorie": "Sehenswürdigkeit",
+   "schwierigkeit": 2,
+   "radius_m": 150,
+   "osm": {
+    "name": "Alte Messe",
+    "tags": [ { "landuse": "*" }, { "place": "*" }, {} ]
+   }
+  },
+  {
+   "id": "leipziger-messe",
+   "name": "Leipziger Messe",
+   "kategorie": "Sehenswürdigkeit",
+   "schwierigkeit": 2,
+   "radius_m": 200,
+   "osm": {
+    "name": "Leipziger Messe",
+    "namen": ["Neue Messe", "Messe Leipzig", "Neue Messe Leipzig"],
+    "tags": [ { "landuse": "*" }, { "amenity": "exhibition_centre" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "clara-zetkin-park",
+   "name": "Clara-Zetkin-Park",
+   "kategorie": "Park",
+   "schwierigkeit": 1,
+   "radius_m": 60,
+   "osm": {
+    "name": "Clara-Zetkin-Park",
+    "tags": [ { "leisure": "park" }, { "leisure": "garden" }, { "landuse": "recreation_ground" }, {} ]
+   }
+  },
+  {
+   "id": "johannapark",
+   "name": "Johannapark",
+   "kategorie": "Park",
+   "schwierigkeit": 2,
+   "radius_m": 60,
+   "osm": {
+    "name": "Johannapark",
+    "tags": [ { "leisure": "park" }, { "leisure": "garden" }, { "landuse": "recreation_ground" }, {} ]
+   }
+  },
+  {
+   "id": "rosental",
+   "name": "Rosental",
+   "kategorie": "Park",
+   "schwierigkeit": 1,
+   "radius_m": 60,
+   "osm": {
+    "name": "Rosental",
+    "tags": [ { "leisure": "park" }, { "leisure": "garden" }, { "landuse": "recreation_ground" }, {} ]
+   }
+  },
+  {
+   "id": "palmengarten",
+   "name": "Palmengarten",
+   "kategorie": "Park",
+   "schwierigkeit": 2,
+   "radius_m": 60,
+   "osm": {
+    "name": "Palmengarten",
+    "tags": [ { "leisure": "park" }, { "leisure": "garden" }, { "landuse": "recreation_ground" }, {} ]
+   }
+  },
+  {
+   "id": "lene-voigt-park",
+   "name": "Lene-Voigt-Park",
+   "kategorie": "Park",
+   "schwierigkeit": 2,
+   "radius_m": 60,
+   "osm": {
+    "name": "Lene-Voigt-Park",
+    "tags": [ { "leisure": "park" }, { "leisure": "garden" }, { "landuse": "recreation_ground" }, {} ]
+   }
+  },
+  {
+   "id": "mariannenpark",
+   "name": "Mariannenpark",
+   "kategorie": "Park",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Mariannenpark",
+    "tags": [ { "leisure": "park" }, { "leisure": "garden" }, { "landuse": "recreation_ground" }, {} ]
+   }
+  },
+  {
+   "id": "friedenspark",
+   "name": "Friedenspark",
+   "kategorie": "Park",
+   "schwierigkeit": 2,
+   "radius_m": 60,
+   "osm": {
+    "name": "Friedenspark",
+    "tags": [ { "leisure": "park" }, { "leisure": "garden" }, { "landuse": "recreation_ground" }, {} ]
+   }
+  },
+  {
+   "id": "volkspark-kleinzschocher",
+   "name": "Volkspark Kleinzschocher",
+   "kategorie": "Park",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Volkspark Kleinzschocher",
+    "tags": [ { "leisure": "park" }, { "leisure": "garden" }, { "landuse": "recreation_ground" }, {} ]
+   }
+  },
+  {
+   "id": "stuenzer-park",
+   "name": "Stünzer Park",
+   "kategorie": "Park",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Stünzer Park",
+    "suche": "Stünz",
+    "tags": [ { "leisure": "park" }, { "leisure": "garden" }, { "landuse": "recreation_ground" } ]
+   }
+  },
+  {
+   "id": "richard-wagner-hain",
+   "name": "Richard-Wagner-Hain",
+   "kategorie": "Park",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Richard-Wagner-Hain",
+    "tags": [ { "leisure": "park" }, { "leisure": "garden" }, { "landuse": "recreation_ground" }, {} ]
+   }
+  },
+  {
+   "id": "abtnaundorfer-park",
+   "name": "Abtnaundorfer Park",
+   "kategorie": "Park",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Abtnaundorfer Park",
+    "tags": [ { "leisure": "park" }, { "leisure": "garden" }, { "landuse": "recreation_ground" }, {} ]
+   }
+  },
+  {
+   "id": "schillerpark",
+   "name": "Schillerpark",
+   "kategorie": "Park",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Schillerpark",
+    "suche": "Schiller-?[Pp]ark",
+    "tags": [ { "leisure": "park" }, { "leisure": "garden" }, { "landuse": "recreation_ground" } ]
+   }
+  },
+  {
+   "id": "rabet",
+   "name": "Rabet",
+   "kategorie": "Park",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Rabet",
+    "tags": [ { "leisure": "park" }, { "leisure": "garden" }, { "landuse": "recreation_ground" }, {} ]
+   }
+  },
+  {
+   "id": "kees-scher-park",
+   "name": "Kees'scher Park",
+   "kategorie": "Park",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Kees'scher Park",
+    "namen": ["Keesscher Park"],
+    "tags": [ { "leisure": "park" }, { "leisure": "garden" }, { "landuse": "recreation_ground" }, {} ]
+   }
+  },
+  {
+   "id": "agra-park",
+   "name": "agra-Park",
+   "kategorie": "Park",
+   "schwierigkeit": 2,
+   "radius_m": 60,
+   "osm": {
+    "name": "agra-Park",
+    "namen": ["Agra-Park", "agra Park", "Agra Park"],
+    "suche": "^agra",
+    "tags": [ { "leisure": "park" }, { "leisure": "garden" }, { "landuse": "recreation_ground" } ]
+   }
+  },
+  {
+   "id": "wildpark",
+   "name": "Wildpark",
+   "kategorie": "Park",
+   "schwierigkeit": 2,
+   "radius_m": 80,
+   "osm": {
+    "name": "Wildpark",
+    "namen": ["Wildpark Leipzig"],
+    "tags": [ { "tourism": "zoo" }, { "leisure": "park" }, {} ]
+   }
+  },
+  {
+   "id": "botanischer-garten",
+   "name": "Botanischer Garten",
+   "kategorie": "Park",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Botanischer Garten",
+    "namen": ["Botanischer Garten der Universität Leipzig", "Botanischer Garten Leipzig"],
+    "tags": [ { "leisure": "garden" }, { "tourism": "*" }, {} ]
+   }
+  },
+  {
+   "id": "scheibenholz-galopprennbahn",
+   "name": "Scheibenholz (Galopprennbahn)",
+   "kategorie": "Sport",
+   "schwierigkeit": 2,
+   "radius_m": 80,
+   "osm": {
+    "name": "Scheibenholz",
+    "namen": ["Galopprennbahn Scheibenholz", "Rennbahn Scheibenholz"],
+    "tags": [ { "leisure": "track" }, { "leisure": "*" }, { "landuse": "*" }, {} ]
+   }
+  },
+  {
+   "id": "fockeberg",
+   "name": "Fockeberg",
+   "kategorie": "Berg",
+   "schwierigkeit": 2,
+   "radius_m": 120,
+   "osm": {
+    "name": "Fockeberg",
+    "tags": [ { "natural": "peak" }, { "natural": "hill" }, {} ]
+   }
+  },
+  {
+   "id": "scherbelberg",
+   "name": "Scherbelberg",
+   "kategorie": "Berg",
+   "schwierigkeit": 3,
+   "radius_m": 120,
+   "osm": {
+    "name": "Scherbelberg",
+    "suche": "Scherbel|Rosentalhügel|Aussichtsturm Rosental",
+    "tags": [ { "natural": "peak" }, { "natural": "hill" }, { "man_made": "tower" }, {} ]
+   }
+  },
+  {
+   "id": "suedfriedhof",
+   "name": "Südfriedhof",
+   "kategorie": "Friedhof",
+   "schwierigkeit": 1,
+   "radius_m": 60,
+   "osm": {
+    "name": "Südfriedhof",
+    "tags": [ { "landuse": "cemetery" }, { "amenity": "grave_yard" }, {} ]
+   }
+  },
+  {
+   "id": "ostfriedhof",
+   "name": "Ostfriedhof",
+   "kategorie": "Friedhof",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Ostfriedhof",
+    "tags": [ { "landuse": "cemetery" }, { "amenity": "grave_yard" }, {} ]
+   }
+  },
+  {
+   "id": "auensee",
+   "name": "Auensee",
+   "kategorie": "See",
+   "schwierigkeit": 2,
+   "radius_m": 80,
+   "osm": {
+    "name": "Auensee",
+    "tags": [ { "natural": "water" }, { "water": "*" }, {} ]
+   }
+  },
+  {
+   "id": "cospudener-see",
+   "name": "Cospudener See",
+   "kategorie": "See",
+   "schwierigkeit": 1,
+   "radius_m": 150,
+   "osm": {
+    "name": "Cospudener See",
+    "tags": [ { "natural": "water" }, { "water": "*" }, {} ]
+   }
+  },
+  {
+   "id": "markkleeberger-see",
+   "name": "Markkleeberger See",
+   "kategorie": "See",
+   "schwierigkeit": 2,
+   "radius_m": 150,
+   "osm": {
+    "name": "Markkleeberger See",
+    "tags": [ { "natural": "water" }, { "water": "*" }, {} ]
+   }
+  },
+  {
+   "id": "kulkwitzer-see",
+   "name": "Kulkwitzer See",
+   "kategorie": "See",
+   "schwierigkeit": 1,
+   "radius_m": 150,
+   "osm": {
+    "name": "Kulkwitzer See",
+    "tags": [ { "natural": "water" }, { "water": "*" }, {} ]
+   }
+  },
+  {
+   "id": "schladitzer-see",
+   "name": "Schladitzer See",
+   "kategorie": "See",
+   "schwierigkeit": 3,
+   "radius_m": 150,
+   "osm": {
+    "name": "Schladitzer See",
+    "tags": [ { "natural": "water" }, { "water": "*" }, {} ]
+   }
+  },
+  {
+   "id": "elsterstausee",
+   "name": "Ehemaliger Elsterstausee",
+   "kategorie": "Natur",
+   "schwierigkeit": 3,
+   "radius_m": 100,
+   "osm": {
+    "name": "Elsterstausee",
+    "suche": "Elsterstausee Bösdorf",
+    "tags": [ { "natural": "*" }, { "landuse": "*" } ]
+   }
+  },
+  {
+   "id": "karl-heine-kanal",
+   "name": "Karl-Heine-Kanal",
+   "kategorie": "Kanal",
+   "schwierigkeit": 2,
+   "radius_m": 60,
+   "osm": {
+    "name": "Karl-Heine-Kanal",
+    "tags": [ { "waterway": "canal" }, { "natural": "water" }, {} ]
+   }
+  },
+  {
+   "id": "stadthafen",
+   "name": "Stadthafen",
+   "kategorie": "Hafen",
+   "schwierigkeit": 3,
+   "radius_m": 80,
+   "osm": {
+    "name": "Stadthafen",
+    "namen": ["Stadthafen Leipzig"],
+    "tags": [ { "natural": "water" }, { "leisure": "marina" }, {} ]
+   }
+  },
+  {
+   "id": "lindenauer-hafen",
+   "name": "Lindenauer Hafen",
+   "kategorie": "Hafen",
+   "schwierigkeit": 3,
+   "radius_m": 100,
+   "osm": {
+    "name": "Lindenauer Hafen",
+    "tags": [ { "natural": "water" }, { "landuse": "*" }, {} ]
+   }
+  },
+  {
+   "id": "sachsenbruecke",
+   "name": "Sachsenbrücke",
+   "kategorie": "Brücke",
+   "schwierigkeit": 2,
+   "radius_m": 60,
+   "osm": {
+    "name": "Sachsenbrücke",
+    "tags": [ { "man_made": "bridge" }, { "bridge": "yes" }, {} ]
+   }
+  },
+  {
+   "id": "koenneritzbruecke",
+   "name": "Könneritzbrücke",
+   "kategorie": "Brücke",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Könneritzbrücke",
+    "tags": [ { "man_made": "bridge" }, { "bridge": "yes" }, {} ]
+   }
+  },
+  {
+   "id": "palmengartenwehr",
+   "name": "Palmengartenwehr",
+   "kategorie": "Brücke",
+   "schwierigkeit": 3,
+   "radius_m": 80,
+   "osm": {
+    "name": "Palmengartenwehr",
+    "tags": [ { "waterway": "weir" }, { "man_made": "*" }, {} ]
+   }
+  },
+  {
+   "id": "hauptbahnhof",
+   "name": "Hauptbahnhof",
+   "kategorie": "Bahnhof",
+   "schwierigkeit": 1,
+   "radius_m": 120,
+   "osm": {
+    "name": "Leipzig Hauptbahnhof",
+    "namen": ["Leipzig Hbf"],
+    "gebaeude": "train_station",
+    "tags": [ { "railway": "station" }, { "public_transport": "station" }, { "railway": "halt" }, {} ]
+   }
+  },
+  {
+   "id": "bahnhof-leipzig-markt",
+   "name": "Bahnhof Leipzig Markt",
+   "kategorie": "Bahnhof",
+   "schwierigkeit": 2,
+   "radius_m": 100,
+   "osm": {
+    "name": "Leipzig Markt",
+    "gebaeude": "train_station",
+    "tags": [ { "railway": "station" }, { "public_transport": "station" }, { "railway": "halt" }, {} ]
+   }
+  },
+  {
+   "id": "bahnhof-leipzig-connewitz",
+   "name": "Bahnhof Leipzig-Connewitz",
+   "kategorie": "Bahnhof",
+   "schwierigkeit": 3,
+   "radius_m": 100,
+   "osm": {
+    "name": "Leipzig-Connewitz",
+    "gebaeude": "train_station",
+    "tags": [ { "railway": "station" }, { "public_transport": "station" }, { "railway": "halt" }, {} ]
+   }
+  },
+  {
+   "id": "bahnhof-leipzig-plagwitz",
+   "name": "Bahnhof Leipzig-Plagwitz",
+   "kategorie": "Bahnhof",
+   "schwierigkeit": 3,
+   "radius_m": 100,
+   "osm": {
+    "name": "Leipzig-Plagwitz",
+    "gebaeude": "train_station",
+    "tags": [ { "railway": "station" }, { "public_transport": "station" }, { "railway": "halt" }, {} ]
+   }
+  },
+  {
+   "id": "bahnhof-leipzig-stoetteritz",
+   "name": "Bahnhof Leipzig-Stötteritz",
+   "kategorie": "Bahnhof",
+   "schwierigkeit": 3,
+   "radius_m": 100,
+   "osm": {
+    "name": "Leipzig-Stötteritz",
+    "gebaeude": "train_station",
+    "tags": [ { "railway": "station" }, { "public_transport": "station" }, { "railway": "halt" }, {} ]
+   }
+  },
+  {
+   "id": "bahnhof-leipzig-leutzsch",
+   "name": "Bahnhof Leipzig-Leutzsch",
+   "kategorie": "Bahnhof",
+   "schwierigkeit": 3,
+   "radius_m": 100,
+   "osm": {
+    "name": "Leipzig-Leutzsch",
+    "gebaeude": "train_station",
+    "tags": [ { "railway": "station" }, { "public_transport": "station" }, { "railway": "halt" }, {} ]
+   }
+  },
+  {
+   "id": "flughafen-leipzig-halle",
+   "name": "Flughafen Leipzig/Halle",
+   "kategorie": "Flughafen",
+   "schwierigkeit": 1,
+   "radius_m": 300,
+   "osm": {
+    "name": "Flughafen Leipzig/Halle",
+    "namen": ["Leipzig/Halle Airport", "Flughafen Leipzig-Halle"],
+    "tags": [ { "aeroway": "aerodrome" }, {} ]
+   }
+  },
+  {
+   "id": "campus-augustusplatz",
+   "name": "Campus Augustusplatz",
+   "kategorie": "Bildung",
+   "schwierigkeit": 2,
+   "radius_m": 60,
+   "osm": {
+    "name": "Campus Augustusplatz",
+    "namen": ["Universität Leipzig – Campus Augustusplatz", "Campus Augustusplatz der Universität Leipzig", "Hauptgebäude der Universität Leipzig"],
+    "suche": "Campus Augustusplatz|Augusteum",
+    "tags": [ { "amenity": "university" }, { "building": "university" }, { "building": "*" } ]
+   }
+  },
+  {
+   "id": "bibliotheca-albertina",
+   "name": "Bibliotheca Albertina",
+   "kategorie": "Bildung",
+   "schwierigkeit": 2,
+   "radius_m": 60,
+   "osm": {
+    "name": "Bibliotheca Albertina",
+    "namen": ["Universitätsbibliothek Albertina", "Universitätsbibliothek Leipzig – Bibliotheca Albertina"],
+    "suche": "Albertina",
+    "tags": [ { "amenity": "library" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "hochschule-fuer-grafik-und-buchkunst",
+   "name": "Hochschule für Grafik und Buchkunst",
+   "kategorie": "Bildung",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Hochschule für Grafik und Buchkunst",
+    "tags": [ { "amenity": "university" }, { "amenity": "college" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "universitaetsklinikum",
+   "name": "Universitätsklinikum",
+   "kategorie": "Bildung",
+   "schwierigkeit": 3,
+   "radius_m": 150,
+   "osm": {
+    "name": "Universitätsklinikum",
+    "namen": ["Universitätsklinikum Leipzig"],
+    "tags": [ { "amenity": "hospital" }, {} ]
+   }
+  },
+  {
+   "id": "red-bull-arena",
+   "name": "Red Bull Arena",
+   "kategorie": "Sport",
+   "schwierigkeit": 1,
+   "radius_m": 80,
+   "osm": {
+    "name": "Red Bull Arena",
+    "tags": [ { "leisure": "stadium" }, { "building": "stadium" }, { "leisure": "sports_centre" }, {} ]
+   }
+  },
+  {
+   "id": "quarterback-immobilien-arena",
+   "name": "Quarterback Immobilien Arena",
+   "kategorie": "Sport",
+   "schwierigkeit": 2,
+   "radius_m": 60,
+   "osm": {
+    "name": "Quarterback Immobilien Arena",
+    "namen": ["Arena Leipzig"],
+    "tags": [ { "leisure": "stadium" }, { "building": "stadium" }, { "leisure": "sports_centre" }, {} ]
+   }
+  },
+  {
+   "id": "bruno-plache-stadion",
+   "name": "Bruno-Plache-Stadion",
+   "kategorie": "Sport",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Bruno-Plache-Stadion",
+    "tags": [ { "leisure": "stadium" }, { "building": "stadium" }, { "leisure": "sports_centre" }, {} ]
+   }
+  },
+  {
+   "id": "alfred-kunze-sportpark",
+   "name": "Alfred-Kunze-Sportpark",
+   "kategorie": "Sport",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Alfred-Kunze-Sportpark",
+    "tags": [ { "leisure": "stadium" }, { "building": "stadium" }, { "leisure": "sports_centre" }, {} ]
+   }
+  },
+  {
+   "id": "hoefe-am-bruehl",
+   "name": "Höfe am Brühl",
+   "kategorie": "Einkaufen",
+   "schwierigkeit": 2,
+   "radius_m": 60,
+   "osm": {
+    "name": "Höfe am Brühl",
+    "tags": [ { "shop": "mall" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "petersbogen",
+   "name": "Petersbogen",
+   "kategorie": "Einkaufen",
+   "schwierigkeit": 3,
+   "radius_m": 60,
+   "osm": {
+    "name": "Petersbogen",
+    "tags": [ { "shop": "mall" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "paunsdorf-center",
+   "name": "Paunsdorf Center",
+   "kategorie": "Einkaufen",
+   "schwierigkeit": 2,
+   "radius_m": 80,
+   "osm": {
+    "name": "Paunsdorf Center",
+    "tags": [ { "shop": "mall" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "allee-center",
+   "name": "Allee-Center",
+   "kategorie": "Einkaufen",
+   "schwierigkeit": 3,
+   "radius_m": 80,
+   "osm": {
+    "name": "Allee-Center",
+    "namen": ["Allee Center", "Allee-Center Leipzig"],
+    "tags": [ { "shop": "mall" }, { "building": "*" }, {} ]
+   }
+  },
+  {
+   "id": "zoo-leipzig",
+   "name": "Zoo Leipzig",
+   "kategorie": "Freizeit",
+   "schwierigkeit": 1,
+   "radius_m": 80,
+   "osm": {
+    "name": "Zoo Leipzig",
+    "tags": [ { "tourism": "zoo" }, {} ]
+   }
+  },
+  {
+   "id": "belantis",
+   "name": "Belantis",
+   "kategorie": "Freizeit",
+   "schwierigkeit": 2,
+   "radius_m": 120,
+   "osm": {
+    "name": "Belantis",
+    "namen": ["BELANTIS", "BELANTIS – Das AbenteuerReich", "Freizeitpark Belantis"],
+    "suche": "belantis",
+    "tags": [ { "tourism": "theme_park" }, { "leisure": "*" }, { "landuse": "*" }, { "tourism": "*" } ]
+   }
+  },
+  {
+   "id": "porsche-werk-leipzig",
+   "name": "Porsche Werk Leipzig",
+   "kategorie": "Wirtschaft",
+   "schwierigkeit": 3,
+   "radius_m": 300,
+   "osm": {
+    "name": "Porsche Werk Leipzig",
+    "namen": ["Porsche Leipzig", "Porsche Leipzig GmbH"],
+    "suche": "Porsche",
+    "tags": [ { "landuse": "industrial" }, { "man_made": "works" }, { "industrial": "*" }, { "building": "industrial" } ]
+   }
+  },
+  {
+   "id": "bmw-werk-leipzig",
+   "name": "BMW Werk Leipzig",
+   "kategorie": "Wirtschaft",
+   "schwierigkeit": 3,
+   "radius_m": 300,
+   "osm": {
+    "name": "BMW Werk Leipzig",
+    "namen": ["BMW Group Werk Leipzig"],
+    "suche": "BMW",
+    "tags": [ { "landuse": "industrial" }, { "man_made": "works" }, { "industrial": "*" }, { "building": "industrial" } ]
+   }
+  }
+ ]
+}

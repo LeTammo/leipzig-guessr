@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffc800">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Leipzig-Spiel">
+  <title>Leipzig-Spiel</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' fill='%23ffc800' stroke='%231d3f8c' stroke-width='3'/%3E%3Cpath d='M9 9v14h14' fill='none' stroke='%231d3f8c' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body class="blatt-offen">
+  <canvas id="karte" aria-label="Karte von Leipzig"></canvas>
+
+  <aside id="blatt" class="blatt">
+    <section id="start" class="blatt-inhalt">
+      <header class="titel">
+        <h1>Leipzig-Spiel</h1>
+        <p id="start-text" class="untertitel"></p>
+      </header>
+      <div class="blatt-koerper">
+        <p id="lade-status" class="lade-status">Karte wird geladen …</p>
+        <button id="los" class="knopf haupt" disabled>Tagesrunde starten</button>
+        <h2 class="abschnitt">Eigene Runde</h2>
+        <form id="rundenwahl" class="rundenwahl">
+          <fieldset>
+            <legend>Fragen pro Runde: <output>10</output></legend>
+            <input type="range" name="fragen" min="5" max="30" step="1" class="regler" aria-label="Fragen pro Runde">
+          </fieldset>
+          <fieldset>
+            <legend>Fragetypen</legend>
+            <div class="haken" id="fragetypen-liste"></div>
+          </fieldset>
+        </form>
+        <button id="eigene" class="knopf breit" disabled>Eigene Runde starten</button>
+      </div>
+    </section>
+
+    <section id="ende" class="blatt-inhalt" hidden>
+      <header class="titel">
+        <h1 id="ende-titel"></h1>
+        <p id="ende-text" class="untertitel"></p>
+      </header>
+      <div class="blatt-koerper">
+        <ol id="ende-liste" class="ergebnisliste"></ol>
+        <button id="karte-zeigen" class="knopf breit nur-mobil">Alle auf der Karte</button>
+        <button id="teilen" class="knopf haupt">Runde teilen</button>
+        <textarea id="teilen-text" class="teilen-text" readonly hidden aria-label="Zusammenfassung zum Teilen"></textarea>
+        <button id="nochmal" class="knopf breit">Neue Runde</button>
+      </div>
+    </section>
+  </aside>
+
+  <header id="kopf" class="kasten" hidden>
+    <div class="frage-zeile">
+      <h2 id="frage-text"></h2>
+    </div>
+    <div class="fortschritt"><div id="fortschritt-balken"></div></div>
+  </header>
+  <!-- Fragenzähler und Punkte unten links -->
+  <div id="stand" hidden>
+    <div class="kasten stand-frage"><span class="stand-zahl"><span id="stand-frage">1</span><span class="stand-von">/<span id="stand-gesamt">10</span></span></span></div>
+    <div class="kasten stand-punkte"><span class="stand-zahl" id="stand-punkte">0</span><span class="stand-label" id="stand-punkte-label">Punkte</span></div>
+  </div>
+
+  <!-- Handy: eine Frage der Auswertung auf der Karte -->
+  <header id="detail" class="kasten">
+    <button id="detail-zurueck" class="rund-knopf" aria-label="Zurück zur Auswertung"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg></button>
+    <div class="detail-text"><strong id="detail-titel"></strong><small id="detail-unter"></small></div>
+    <span id="detail-punkte" class="detail-punkte"></span>
+  </header>
+  <nav id="blaettern" class="kasten" aria-label="Fragen durchblättern">
+    <button id="blaettern-zurueck" class="rund-knopf" aria-label="Vorherige Frage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg></button>
+    <span id="blaettern-stand"></span>
+    <button id="blaettern-vor" class="rund-knopf" aria-label="Nächste Frage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+  </nav>
+
+  <div id="tipp" hidden>
+    <button id="abgeben" class="knopf haupt">Antwort abgeben</button>
+  </div>
+
+  <section id="rueckmeldung" class="kasten" hidden aria-live="polite">
+    <div id="rm-punkte" class="rm-punkte"></div>
+    <div class="rm-inhalt">
+      <div id="rm-titel" class="rm-titel"></div>
+      <div id="rm-klick" class="rm-klick"></div>
+      <div id="rm-info" class="rm-info"></div>
+      <div id="rm-persoenlich" class="rm-persoenlich" hidden></div>
+    </div>
+    <button id="weiter" class="knopf haupt">Nächste Frage</button>
+  </section>
+
+  <!-- Kartenknöpfe unten rechts -->
+  <div id="werkzeuge">
+    <div id="ebenen" class="kasten">
+      <button id="ebenen-knopf" class="ebenen-knopf" aria-expanded="false" aria-controls="ebenen-liste" aria-label="Kartenebenen" title="Kartenebenen">
+        <svg class="ebenen-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 8.5 12 14l10-5.5L12 3Z"/><path d="m2 13.5 10 5.5 10-5.5"/></svg>
+      </button>
+      <form id="ebenen-liste" hidden>
+        <label><input type="checkbox" name="ortsteilgrenzen"><i class="muster grenze"></i> Stadtteile</label>
+        <label><input type="checkbox" name="linien"><i class="muster oepnv"></i> Nahverkehr</label>
+        <label><input type="checkbox" name="haltestellen"><i class="muster halt"><b></b></i> Haltestellen</label>
+        <label><input type="checkbox" name="bahnhoefe"><i class="muster bahnhof"><b></b></i> Bahnhöfe</label>
+        <label><input type="checkbox" name="gewaesser"><i class="muster see"></i> Gewässer</label>
+        <label><input type="checkbox" name="gruen"><i class="muster gruen"></i> Grünflächen</label>
+        <label><input type="checkbox" name="kleingaerten"><i class="muster kleingarten"></i> Kleingärten</label>
+        <label><input type="checkbox" name="orte"><i class="muster orte"></i> Sehenswertes</label>
+        <label><input type="checkbox" name="planquadrate"><i class="muster netz"></i> Planquadrate</label>
+      </form>
+    </div>
+    <nav id="zoom" class="kasten" aria-label="Zoom">
+      <button data-zoom="rein" title="Hineinzoomen (+)" aria-label="Hineinzoomen">+</button>
+      <button data-zoom="raus" title="Herauszoomen (−)" aria-label="Herauszoomen">−</button>
+      <button data-zoom="alles" title="Ganz Leipzig (0)" aria-label="Ganz Leipzig zeigen" class="ganz"><i></i></button>
+    </nav>
+  </div>
+
+  <footer id="fuss">
+    <button id="quellen-link" class="link">Kartendaten © OpenStreetMap-Mitwirkende, Stadt Leipzig</button>
+  </footer>
+
+  <dialog id="quellen">
+    <h3>Datenquellen und Lizenzen</h3>
+    <ul id="quellen-liste"></ul>
+    <p class="hinweis-klein">Datenstand: <span id="datenstand"></span></p>
+    <form method="dialog"><button class="knopf">Schließen</button></form>
+  </dialog>
+</body>
+</html>
