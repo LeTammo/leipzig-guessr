@@ -59,6 +59,102 @@ function pfad(listen, schliessen, ziel = new Path2D()) {
   return ziel;
 }
 
+/** Strichstärken wachsen mit dem Zoom leicht mit. */
+function strichFaktor(s) {
+  return Math.max(0.55, Math.min(3, Math.sqrt(s / 0.12)));
+}
+
+/** Douglas-Peucker für flache Koordinatenlisten [x0, y0, x1, y1, …]; Anfangs- und Endpunkt bleiben. */
+function vereinfachen(a, toleranz) {
+  const n = a.length / 2;
+  if (toleranz <= 0 || n <= 2) return a;
+  const behalten = new Uint8Array(n);
+  behalten[0] = behalten[n - 1] = 1;
+  const t2 = toleranz * toleranz;
+  const stapel = [0, n - 1];
+  while (stapel.length) {
+    const ende = stapel.pop(), anfang = stapel.pop();
+    const ax = a[2 * anfang], ay = a[2 * anfang + 1];
+    const dx = a[2 * ende] - ax, dy = a[2 * ende + 1] - ay, l2 = dx * dx + dy * dy;
+    let max = 0, index = -1;
+    for (let i = anfang + 1; i < ende; i++) {
+      let px = a[2 * i] - ax, py = a[2 * i + 1] - ay;
+      if (l2 > 0) {
+        const t = Math.max(0, Math.min(1, (px * dx + py * dy) / l2));
+        px -= t * dx;
+        py -= t * dy;
+      }
+      const d2 = px * px + py * py;
+      if (d2 > max) { max = d2; index = i; }
+    }
+    if (max > t2) {
+      behalten[index] = 1;
+      stapel.push(anfang, index, index, ende);
+    }
+  }
+  const raus = [];
+  for (let i = 0; i < n; i++) if (behalten[i]) raus.push(a[2 * i], a[2 * i + 1]);
+  return raus;
+}
+
+/*
+ * Detailstufen: Nah wird die volle Geometrie in 1-km-Kacheln gezeichnet (nur was im Bild ist),
+ * weiter weg vereinfacht in größeren Kacheln, ganz weit weg stark vereinfacht in einem Stück.
+ * toleranz in Metern liegt jeweils unter einem halben Pixel der Stufe.
+ */
+const DETAILSTUFEN = [
+  { abMassstab: 0.2, toleranz: 0, kachel: 1000 },
+  { abMassstab: 0.05, toleranz: 2, kachel: 4000 },
+  { abMassstab: 0, toleranz: 8, kachel: Infinity },
+];
+
+/** Eine Kartenebene aus vielen Linienzügen/Flächen, zerlegt nach Detailstufe und Kachel. */
+class Ebene {
+  constructor() {
+    this.teile = [];
+    this.stufen = [];
+  }
+
+  hinzu(geom, geschlossen) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const a of geom) {
+      for (let i = 0; i < a.length; i += 2) {
+        if (a[i] < x0) x0 = a[i];
+        if (a[i] > x1) x1 = a[i];
+        if (a[i + 1] < y0) y0 = a[i + 1];
+        if (a[i + 1] > y1) y1 = a[i + 1];
+      }
+    }
+    if (x0 <= x1) this.teile.push({ geom, geschlossen, x0, y0, x1, y1 });
+  }
+
+  /** Kacheln einer Detailstufe, beim ersten Gebrauch gebaut. Jedes Teil liegt in genau einer Kachel. */
+  kacheln(i) {
+    if (this.stufen[i]) return this.stufen[i];
+    const { toleranz, kachel } = DETAILSTUFEN[i];
+    const karte = new Map();
+    for (const t of this.teile) {
+      const schluessel = kachel === Infinity ? 0
+        : `${Math.floor((t.x0 + t.x1) / 2 / kachel)},${Math.floor((t.y0 + t.y1) / 2 / kachel)}`;
+      let k = karte.get(schluessel);
+      if (!k) karte.set(schluessel, (k = { pfad: new Path2D(), x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }));
+      const geom = toleranz ? t.geom.map((a) => vereinfachen(a, toleranz)) : t.geom;
+      pfad(geom, t.geschlossen, k.pfad);
+      k.x0 = Math.min(k.x0, t.x0); k.y0 = Math.min(k.y0, t.y0);
+      k.x1 = Math.max(k.x1, t.x1); k.y1 = Math.max(k.y1, t.y1);
+    }
+    return (this.stufen[i] = [...karte.values()]);
+  }
+
+  /** Pfade, die den sichtbaren Ausschnitt { x0, y0, x1, y1, s } berühren. */
+  pfade(sicht) {
+    const i = DETAILSTUFEN.findIndex((d) => sicht.s >= d.abMassstab);
+    return this.kacheln(i)
+      .filter((k) => k.x1 >= sicht.x0 && k.x0 <= sicht.x1 && k.y1 >= sicht.y0 && k.y0 <= sicht.y1)
+      .map((k) => k.pfad);
+  }
+}
+
 /** Gestrichelte Linie vom Tipp zur Lösung (Bildschirmkoordinaten), mit weißer Kontur und Endpunkt. */
 function abstandsLinie(ctx, ax, ay, bx, by, breite = 3) {
   ctx.lineCap = "round";
@@ -143,36 +239,30 @@ export class Karte {
   ebenenBauen() {
     const e = (this.ebenen = {});
     const flaechen = ["stadt", "wasser", "flussflaeche", "park", "wald", "kleingarten", "friedhof"];
-    for (const a of flaechen) e[a] = new Path2D();
-    for (const a of ["fluss", "bach", "bahn", "autobahn", "piste", "stadtgrenze"]) e[a] = new Path2D();
-    for (const h of this.daten.hintergrund) {
-      if (!e[h.art]) continue;
-      pfad(h.geom, h.typ === "flaeche", e[h.art]);
-    }
-    e.ortsteile = new Path2D();
-    for (const o of this.daten.ortsteile) pfad(o.geom, true, e.ortsteile);
+    for (const a of flaechen) e[a] = new Ebene();
+    for (const a of ["fluss", "bach", "bahn", "autobahn", "piste", "stadtgrenze"]) e[a] = new Ebene();
+    for (const h of this.daten.hintergrund) e[h.art]?.hinzu(h.geom, h.typ === "flaeche");
+    e.ortsteile = new Ebene();
+    for (const o of this.daten.ortsteile) e.ortsteile.hinzu(o.geom, true);
 
     // Straßen nach Bedeutung (klasse: 0 Autobahn … 7 Zufahrt)
-    e.strGross = new Path2D();
-    e.strMittel = new Path2D();
-    e.strKlein = new Path2D();
-    e.strZufahrt = new Path2D();
+    for (const a of ["strGross", "strMittel", "strKlein", "strZufahrt"]) e[a] = new Ebene();
     for (const s of this.daten.strassen) {
       const ziel = s.klasse <= 3 ? e.strGross : s.klasse === 4 ? e.strMittel : s.klasse <= 6 ? e.strKlein : e.strZufahrt;
-      pfad(s.geom, false, ziel);
+      ziel.hinzu(s.geom, false);
     }
-    for (const a of ["tram", "bus", "sbahn"]) e[a] = new Path2D();
-    for (const l of this.daten.linien) pfad(l.geom, false, e[l.art]);
+    for (const a of ["tram", "bus", "sbahn"]) e[a] = new Ebene();
+    for (const l of this.daten.linien) e[l.art].hinzu(l.geom, false);
 
     // Eigene Formen für Orte, die der Hintergrund nicht schon zeichnet
     this.treffer = new Treffersuche(this.daten, FARBEN);
     const formen = (liste, name) => {
-      e[name + "Flaeche"] = new Path2D();
-      e[name + "Linie"] = new Path2D();
+      e[name + "Flaeche"] = new Ebene();
+      e[name + "Linie"] = new Ebene();
       const punkte = [];
       for (const o of liste) {
-        if (o.geomtyp === "flaeche") pfad(o.geom, true, e[name + "Flaeche"]);
-        else if (o.geomtyp === "linie") pfad(o.geom, false, e[name + "Linie"]);
+        if (o.geomtyp === "flaeche") e[name + "Flaeche"].hinzu(o.geom, true);
+        else if (o.geomtyp === "linie") e[name + "Linie"].hinzu(o.geom, false);
         else punkte.push([o.x, o.y]);
       }
       return punkte;
@@ -180,16 +270,34 @@ export class Karte {
     this.ortePunkte = formen(this.treffer.sehenswertes, "orte");
     this.bahnhofPunkte = formen(this.treffer.bahnhofOrte, "bahnhof");
     this.naturPunkte = formen(this.treffer.naturOrte, "natur");
+    this.haltePunkte = this.daten.haltestellen.filter((h) => !h.sbahn).flatMap((h) => h.punkte);
+    this.bahnhofQuadratPunkte = [
+      ...this.daten.haltestellen.filter((h) => h.sbahn).flatMap((h) => h.punkte),
+      ...this.bahnhofPunkte,
+    ];
+    this.punktPfade = new Map(); // fertige Kreis-/Quadratpfade je Punktliste und Radius
+
+    // Alle Detailstufen im Leerlauf vorbereiten, damit das erste Zoomen nicht hakt
+    const leerlauf = window.requestIdleCallback || ((f) => setTimeout(f, 200));
+    const offen = Object.values(e).filter((x) => x instanceof Ebene)
+      .flatMap((x) => DETAILSTUFEN.map((_, i) => () => x.kacheln(i)));
+    const weiter = () => offen.length && leerlauf(() => {
+      offen.shift()();
+      weiter();
+    });
+    weiter();
   }
 
   // ------------------------------------------------------------- Ansicht
   groesseAnpassen() {
     const r = this.canvas.getBoundingClientRect();
-    this.dpr = window.devicePixelRatio || 1;
+    // Mehr als doppelte Pixeldichte sieht man auf der Karte kaum, kostet aber mehr als doppelt so viel Zeichenzeit
+    this.dpr = Math.min(2, window.devicePixelRatio || 1);
     this.w = r.width;
     this.h = r.height;
     this.canvas.width = Math.round(r.width * this.dpr);
     this.canvas.height = Math.round(r.height * this.dpr);
+    this.grund = null;
     this.zeichnen();
   }
 
@@ -449,6 +557,7 @@ export class Karte {
   setzeOptionen(o) {
     Object.assign(this.optionen, o);
     this.hover = null;
+    this.grund = null;
     this.zeichnen();
   }
 
@@ -494,30 +603,127 @@ export class Karte {
   }
 
   jetztZeichnen() {
-    const { ctx, dpr, ebenen: e } = this;
+    const { ctx, dpr } = this;
     const { s, cx, cy } = this.ansicht;
     const F = FARBEN;
-
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = F.hintergrund;
-    ctx.fillRect(0, 0, this.w, this.h);
+    this.grundkarteZeigen();
 
     // Ab hier in Kartenmetern zeichnen
     ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (this.w / 2 - cx * s), dpr * (this.h / 2 - cy * s));
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
-    // Strichstärke in Pixeln, die mit dem Zoom leicht mitwächst
-    const z = Math.max(0.55, Math.min(3, Math.sqrt(s / 0.12)));
+    const z = strichFaktor(s);
     const px = (p) => p / s;
-    const strich = (path, farbe, breitePx, strichel) => {
+
+    this.hoverZeichnen(px, z);
+    // Gesetzter Tipp: blauer Punkt mit Ring (die Auswertung färbt ihn später grün/rot)
+    if (this.tipp) {
+      const { x, y } = this.tipp;
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(x, y, px(13), 0, Math.PI * 2);
+      ctx.strokeStyle = F.rahmen;
+      ctx.lineWidth = px(1.5);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y, px(6.5), 0, Math.PI * 2);
+      ctx.fillStyle = F.rahmen;
+      ctx.fill();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = px(2.5);
+      ctx.stroke();
+    }
+    if (this.markierung) this.markierungZeichnen(px, z);
+    else if (this.uebersicht) this.uebersichtZeichnen(px);
+    this.kartenrahmen();
+  }
+
+  /*
+   * Grundkarte (alle Ebenen ohne Tipp, Lösung und Rahmen) liegt fertig gezeichnet in einem
+   * Zwischenspeicher mit Rand. Beim Ziehen und Zoomen wird nur dieses Bild verschoben und
+   * skaliert; kurz nach der letzten Bewegung wird es scharf neu gezeichnet. Nur wenn der
+   * Ausschnitt den Rand verlässt oder zu stark gezoomt wird, muss sofort neu gezeichnet werden.
+   */
+  grundkarteZeigen() {
+    const { ctx, dpr } = this;
+    const v = this.ansicht;
+    let g = this.grund;
+    const k = g ? v.s / g.s : 0;
+    const passt = g?.gueltig && k > 0.5 && k < 3
+      && v.cx - this.w / 2 / v.s >= g.x0 && v.cx + this.w / 2 / v.s <= g.x1
+      && v.cy - this.h / 2 / v.s >= g.y0 && v.cy + this.h / 2 / v.s <= g.y1;
+    clearTimeout(this.scharfZeit);
+    if (!passt) g = this.grundkarteBauen(v);
+    else if (g.s !== v.s || g.cx !== v.cx || g.cy !== v.cy) {
+      this.scharfZeit = setTimeout(() => {
+        this.grundkarteBauen(this.ansicht);
+        this.zeichnen();
+      }, 140);
+    }
+    const f = v.s / g.s;
+    const x = (this.w / 2 + (g.x0 - v.cx) * v.s) * dpr;
+    const y = (this.h / 2 + (g.y0 - v.cy) * v.s) * dpr;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (f === 1) ctx.drawImage(g.canvas, Math.round(x), Math.round(y));
+    else ctx.drawImage(g.canvas, x, y, g.canvas.width * f, g.canvas.height * f);
+  }
+
+  grundkarteBauen(v) {
+    const dpr = this.dpr;
+    const GRENZE = 4096; // Gerätepixel je Seite, auch ältere Handys schaffen das
+    const rand = Math.max(0, Math.min(
+      Math.round(0.4 * Math.max(this.w, this.h)),
+      Math.floor((GRENZE / dpr - this.w) / 2),
+      Math.floor((GRENZE / dpr - this.h) / 2),
+    ));
+    const w = this.w + 2 * rand, h = this.h + 2 * rand;
+    const c = (this.grundCanvas ??= document.createElement("canvas"));
+    const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
+    if (c.width !== bw || c.height !== bh) {
+      c.width = bw;
+      c.height = bh;
+    }
+    this.ebenenZeichnen(c.getContext("2d"), v, w, h);
+    return (this.grund = {
+      canvas: c, gueltig: true, s: v.s, cx: v.cx, cy: v.cy,
+      x0: v.cx - w / 2 / v.s, x1: v.cx + w / 2 / v.s,
+      y0: v.cy - h / 2 / v.s, y1: v.cy + h / 2 / v.s,
+    });
+  }
+
+  /** Alle Kartenebenen für die Ansicht v auf eine Fläche von w × h Pixeln zeichnen. */
+  ebenenZeichnen(ctx, v, w, h) {
+    const { dpr, ebenen: e } = this;
+    const { s, cx, cy } = v;
+    const F = FARBEN;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = F.hintergrund;
+    ctx.fillRect(0, 0, w, h);
+
+    // Ab hier in Kartenmetern zeichnen
+    ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (w / 2 - cx * s), dpr * (h / 2 - cy * s));
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    const z = strichFaktor(s);
+    const px = (p) => p / s;
+    // Sichtbarer Ausschnitt in Kartenmetern, mit Luft für breite Striche
+    const luft = px(12);
+    const sicht = {
+      s,
+      x0: cx - w / 2 / s - luft, x1: cx + w / 2 / s + luft,
+      y0: cy - h / 2 / s - luft, y1: cy + h / 2 / s + luft,
+    };
+    const pfadeVon = (e) => (e instanceof Ebene ? e.pfade(sicht) : [e]);
+    const strich = (ebene, farbe, breitePx, strichel) => {
       ctx.strokeStyle = farbe;
       ctx.lineWidth = px(breitePx);
       ctx.setLineDash(strichel ? strichel.map((d) => px(d)) : []);
-      ctx.stroke(path);
+      for (const p of pfadeVon(ebene)) ctx.stroke(p);
     };
-    const fuellen = (path, farbe, regel = "evenodd") => {
+    const fuellen = (ebene, farbe, regel = "evenodd") => {
       ctx.fillStyle = farbe;
-      ctx.fill(path, regel);
+      for (const p of pfadeVon(ebene)) ctx.fill(p, regel);
     };
 
     const opt = this.optionen;
@@ -556,19 +762,31 @@ export class Karte {
     }
 
     // Kleine Kreise (Sehenswertes, Berge …) und Quadrate (Bahnhöfe) in Kartenmetern
-    const kreise = (punkte, r) => {
+    // Radius auf 0,1 px gerundet, damit die fertigen Pfade beim Verschieben wiederverwendet werden
+    const gespeichert = (punkte, r, art, bauen) => {
+      const rr = Math.round(r * s * 10) / 10 / s;
+      const schluessel = `${art}|${rr}`;
+      let fach = this.punktPfade.get(punkte);
+      if (!fach) this.punktPfade.set(punkte, (fach = new Map()));
+      if (!fach.has(schluessel)) {
+        if (fach.size > 8) fach.clear();
+        fach.set(schluessel, bauen(rr));
+      }
+      return fach.get(schluessel);
+    };
+    const kreise = (punkte, r) => gespeichert(punkte, r, "kreis", (r) => {
       const pp = new Path2D();
       for (const [x, y] of punkte) {
         pp.moveTo(x + r, y);
         pp.arc(x, y, r, 0, Math.PI * 2);
       }
       return pp;
-    };
-    const quadrate = (punkte, r) => {
+    });
+    const quadrate = (punkte, r) => gespeichert(punkte, r, "quadrat", (r) => {
       const pp = new Path2D();
       for (const [x, y] of punkte) pp.rect(x - r, y - r, r * 2, r * 2);
       return pp;
-    };
+    });
 
     // Berge und andere "Natur"-Orte als grüne Punkte (Ebene Grünflächen)
     if (opt.gruen && this.naturPunkte.length) {
@@ -597,7 +815,7 @@ export class Karte {
     const r = px(Math.min(3.5, 1.5 + s));
     if (opt.haltestellen && s > 0.35) {
       ctx.setLineDash([]);
-      const hs = kreise(this.daten.haltestellen.filter((h) => !h.sbahn).flatMap((h) => h.punkte), r);
+      const hs = kreise(this.haltePunkte, r);
       ctx.fillStyle = "#fff";
       ctx.strokeStyle = F.haltestelle;
       ctx.lineWidth = px(1);
@@ -610,38 +828,13 @@ export class Karte {
       ctx.setLineDash([]);
       fuellen(e.bahnhofFlaeche, F.haltestelle + "33", "nonzero");
       strich(e.bahnhofFlaeche, F.haltestelle, 1.2);
-      const sb = quadrate([
-        ...this.daten.haltestellen.filter((h) => h.sbahn).flatMap((h) => h.punkte),
-        ...this.bahnhofPunkte,
-      ], r * 1.2);
+      const sb = quadrate(this.bahnhofQuadratPunkte, r * 1.2);
       ctx.fillStyle = F.haltestelle;
       ctx.strokeStyle = "#fff";
       ctx.lineWidth = px(1);
       ctx.fill(sb);
       ctx.stroke(sb);
     }
-
-    this.hoverZeichnen(px, z);
-    // Gesetzter Tipp: blauer Punkt mit Ring (die Auswertung färbt ihn später grün/rot)
-    if (this.tipp) {
-      const { x, y } = this.tipp;
-      ctx.setLineDash([]);
-      ctx.beginPath();
-      ctx.arc(x, y, px(13), 0, Math.PI * 2);
-      ctx.strokeStyle = F.rahmen;
-      ctx.lineWidth = px(1.5);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(x, y, px(6.5), 0, Math.PI * 2);
-      ctx.fillStyle = F.rahmen;
-      ctx.fill();
-      ctx.strokeStyle = "#fff";
-      ctx.lineWidth = px(2.5);
-      ctx.stroke();
-    }
-    if (this.markierung) this.markierungZeichnen(px, z);
-    else if (this.uebersicht) this.uebersichtZeichnen(px);
-    this.kartenrahmen();
   }
 
   markierungZeichnen(px, z) {
