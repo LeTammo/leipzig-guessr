@@ -109,7 +109,7 @@ export const STANDARD = {
   gruen: true,
   kleingaerten: true,
   orte: false, // macht Orts-Fragen leichter
-  planquadrate: true,
+  planquadrate: false,
   // Rundenwahl
   fragen: 10,
   typen: Object.fromEntries(FRAGETYPEN.map((t) => [t.schluessel, t.standard !== false])),
