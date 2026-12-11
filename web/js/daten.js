@@ -32,8 +32,11 @@ async function alsText(bytes) {
 }
 
 export async function ladeDaten(fortschritt) {
-  const daten = JSON.parse(await alsText(await ladeMitFortschritt(DATEN_URL, fortschritt)));
+  return aufbereiten(JSON.parse(await alsText(await ladeMitFortschritt(DATEN_URL, fortschritt))));
+}
 
+/** Ergänzt die geladenen Rohdaten um abgeleitete Felder (auch der Server nutzt das). */
+export function aufbereiten(daten) {
   // Haltestellen: Punktgruppen in einzelne Punkte [x, y] zerlegen. S-Bahnhöfe (nur S-Bahn-Linien)
   // verlieren das vorangestellte "Leipzig " ("Leipzig Markt" → "Markt").
   for (const h of daten.haltestellen) {

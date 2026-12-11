@@ -219,6 +219,7 @@ export class Karte {
     this.daten = daten;
     this.markierung = null;
     this.tipp = null;
+    this.andere = [];       // Antworten der Mitspieler (siehe setzeAndere)
     this.beiKlick = null;   // (x, y) in Kartenmetern
     this.rahmenBreite = RAHMEN; // 0 = ohne Kartenrahmen (Handy ohne Planquadrate)
     this.optionen = {};     // sichtbare Ebenen, Schlüssel wie STANDARD in config.js
@@ -422,6 +423,11 @@ export class Karte {
     return [(x - v.cx) * v.s + this.w / 2, (y - v.cy) * v.s + this.h / 2];
   }
 
+  /** Aktuelle Ansicht { cx, cy, s } – zum Merken über ein Neuladen hinweg. */
+  get ansichtJetzt() {
+    return this.ansicht && { ...this.ansicht };
+  }
+
   get massstab() {
     return this.ansicht.s;
   }
@@ -568,6 +574,15 @@ export class Karte {
    */
   setzeUebersicht(liste) {
     this.uebersicht = liste;
+    this.zeichnen();
+  }
+
+  /**
+   * Antworten der Mitspieler: [{ x, y, nx, ny, richtig, entfernung, farbe, kuerzel, name }]. Gezeichnet zur
+   * Markierung (mit Namen und Entfernung) bzw. zur Übersicht (ohne), jeweils unter den eigenen Pins.
+   */
+  setzeAndere(liste) {
+    this.andere = liste || [];
     this.zeichnen();
   }
 
@@ -895,6 +910,7 @@ export class Karte {
     const daneben = k && !m.richtig && m.naechster;
     const [ax, ay] = k ? this.zuBild(k.x, k.y) : [];
     const [bx, by] = daneben ? this.zuBild(m.naechster.x, m.naechster.y) : [];
+    this.andereZeichnen(true);
     if (daneben) abstandsLinie(ctx, ax, ay, bx, by);
 
     const text = (t, x, y, opt = {}) => {
@@ -915,14 +931,89 @@ export class Karte {
     if (k) pinZeichnen(ctx, ax, ay, m.richtig ? F.richtig : m.teil ? F.teil : F.falsch);
   }
 
-  /** Entfernung als kleiner blauer Kasten auf der Abstandslinie. */
-  entfernungsKasten(t, x, y) {
+  /**
+   * Mitspieler (Bildschirmkoordinaten): gestrichelte Linie in ihrer Farbe zum nächsten Punkt der Lösung,
+   * mit Namen auch die Entfernung darauf, und ein runder Marker mit Anfangsbuchstaben – rund, damit er
+   * sich klar von den eigenen Pins unterscheidet.
+   */
+  andereZeichnen(mitNamen) {
+    if (!this.andere.length) return;
+    const { ctx } = this;
+    const r = mitNamen ? 10 : 8;
+    const breite = mitNamen ? 3 : 2.25;
+    ctx.save();
+    ctx.lineCap = "round";
+    const kaesten = [];
+    const imKasten = new Set(); // Entfernung steht auf der Linie, nicht neben dem Namen
+    for (const a of this.andere) {
+      if (a.richtig) continue;
+      const [ax, ay] = this.zuBild(a.x, a.y), [bx, by] = this.zuBild(a.nx, a.ny);
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.setLineDash([]);
+      ctx.strokeStyle = "rgba(255,255,255,0.9)";
+      ctx.lineWidth = breite + 3.5;
+      ctx.stroke();
+      ctx.setLineDash([breite * 2.5, breite * 2]);
+      ctx.strokeStyle = a.farbe;
+      ctx.lineWidth = breite;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(bx, by, breite + 1, 0, Math.PI * 2);
+      ctx.fillStyle = a.farbe;
+      ctx.fill();
+      // Entfernung auf der Linie, wenn genug Platz ist (wie beim eigenen Tipp)
+      if (mitNamen && a.entfernung && Math.hypot(bx - ax, by - ay) > 90) {
+        kaesten.push([a, (ax + bx) / 2, (ay + by) / 2]);
+        imKasten.add(a);
+      }
+    }
+    for (const [a, x, y] of kaesten) this.entfernungsKasten(a.entfernung, x, y, a.farbe);
+    ctx.setLineDash([]);
+    for (const a of this.andere) {
+      const [x, y] = this.zuBild(a.x, a.y);
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.shadowColor = "rgba(0, 0, 0, 0.3)";
+      ctx.shadowBlur = 3;
+      ctx.shadowOffsetY = 1;
+      ctx.fillStyle = a.farbe;
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = "#fff";
+      ctx.font = `700 ${mitNamen ? 12 : 10}px ${SCHMAL}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(a.kuerzel, x, y + 0.5);
+      if (mitNamen && a.name) {
+        // Kurze Linie: Entfernung neben dem Namen („Dora · 620 m“, „Dora · Treffer“)
+        const zusatz = a.richtig ? "Treffer" : imKasten.has(a) ? "" : a.entfernung;
+        const text = zusatz ? `${a.name} · ${zusatz}` : a.name;
+        ctx.font = `600 13px ${SCHRIFT}`;
+        ctx.textAlign = "left";
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = "rgba(255,255,255,0.95)";
+        ctx.strokeText(text, x + r + 4, y);
+        ctx.fillStyle = a.farbe;
+        ctx.fillText(text, x + r + 4, y);
+      }
+    }
+    ctx.restore();
+  }
+
+  /** Entfernung als kleiner Kasten auf der Abstandslinie (blau oder in der Farbe eines Mitspielers). */
+  entfernungsKasten(t, x, y, farbe = FARBEN.rahmen) {
     const { ctx } = this;
     ctx.font = `600 13px ${SCHRIFT}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     const b = ctx.measureText(t).width + 12, h = 20;
-    ctx.fillStyle = FARBEN.rahmen;
+    ctx.fillStyle = farbe;
     ctx.fillRect(Math.round(x - b / 2), Math.round(y - h / 2), Math.round(b), h);
     ctx.strokeStyle = "#fff";
     ctx.lineWidth = 1.5;
@@ -1059,8 +1150,9 @@ export class Karte {
         }
       }
     }
-    // 2. Abstandslinien und nummerierte Pins (in Bildschirmkoordinaten)
+    // 2. Mitspieler, Abstandslinien und nummerierte Pins (in Bildschirmkoordinaten)
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this.andereZeichnen(false);
     for (const e of this.uebersicht) {
       if (e.richtig) continue;
       abstandsLinie(ctx, ...this.zuBild(e.klick.x, e.klick.y), ...this.zuBild(e.naechster.x, e.naechster.y), 2);

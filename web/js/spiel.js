@@ -229,12 +229,47 @@ export function neueRunde(daten, opt, code) {
   while (fragen.length < opt.fragen && typen.length && sicherung++ < 500) {
     nimm(pools[typen[Math.floor(zufall() * typen.length)]]);
   }
-  // Haltestellen: die dort haltenden Linien merken (für den Abzug bei "falscher Linie")
-  for (const f of fragen) {
-    if (f.typ === "haltestelle") f.linienEls = daten.linien.filter((l) => f.el.linien.includes(linienName(l)));
-  }
+  for (const f of fragen) linienErgaenzen(daten, f);
   mischen(fragen, zufall);
   return fragen.slice(0, opt.fragen);
+}
+
+/** Haltestellen: die dort haltenden Linien merken (für den Abzug bei "falscher Linie"). */
+function linienErgaenzen(daten, f) {
+  if (f.typ === "haltestelle") f.linienEls = daten.linien.filter((l) => f.el.linien.includes(linienName(l)));
+  return f;
+}
+
+/*
+ * Stabile Schlüssel für Fragen. Die IDs von Stadtteilen, Straßen, Linien und Haltestellen werden
+ * beim Bauen der Daten fortlaufend vergeben und ändern sich mit jedem Datenstand; die Namen sind
+ * je Typ eindeutig und bleiben. Gespeicherte Runden und Antworten verweisen deshalb über diese
+ * Schlüssel auf ihre Fragen – so bleibt eine Runde gleich, auch wenn die Daten neu gebaut werden.
+ */
+function schluesselVon(typ, el) {
+  switch (typ) {
+    case "ort": return `ort:${el.id}`;
+    case "linie": return `linie:${el.art}:${el.ref}`;
+    default: return `${typ}:${el.name}`;
+  }
+}
+
+/** Stabiler Schlüssel einer Frage, z. B. "strasse:Brühl", "linie:tram:11", "ort:zoo-leipzig". */
+export function frageSchluessel(frage) {
+  return schluesselVon(frage.typ, frage.el);
+}
+
+const schluesselCache = new WeakMap();
+/** Frage zu einem Schlüssel aus frageSchluessel – oder null, wenn es das Element nicht mehr gibt. */
+export function frageAusSchluessel(daten, schluessel) {
+  if (!schluesselCache.has(daten)) {
+    const index = new Map();
+    const listen = { ortsteil: daten.ortsteile, strasse: daten.strassen, linie: daten.linien, haltestelle: daten.haltestellen, ort: daten.orte };
+    for (const [typ, liste] of Object.entries(listen)) for (const el of liste) index.set(schluesselVon(typ, el), { typ, el });
+    schluesselCache.set(daten, index);
+  }
+  const t = typeof schluessel === "string" && schluesselCache.get(daten).get(schluessel);
+  return t ? linienErgaenzen(daten, frageFuer(t.typ, t.el)) : null;
 }
 
 /** Toleranz in Metern abhängig vom Zoom (s = Pixel pro Meter). */

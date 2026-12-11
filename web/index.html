@@ -23,7 +23,10 @@
       </header>
       <div class="blatt-koerper">
         <p id="lade-status" class="lade-status">Karte wird geladen …</p>
+        <p id="ich-zeile" class="ich-zeile" hidden>Du spielst als <b id="ich-name"></b> · <button id="name-aendern" class="link">ändern</button></p>
+        <p id="verbindung-hinweis" class="lade-status fehler" hidden></p>
         <button id="los" class="knopf haupt" disabled>Tagesrunde starten</button>
+        <p id="tages-info" class="tages-info" hidden></p>
         <h2 class="abschnitt">Eigene Runde</h2>
         <form id="rundenwahl" class="rundenwahl">
           <fieldset>
@@ -36,6 +39,10 @@
           </fieldset>
         </form>
         <button id="eigene" class="knopf breit" disabled>Eigene Runde starten</button>
+        <div id="meine-runden-bereich" hidden>
+          <h2 class="abschnitt">Deine letzten Runden</h2>
+          <ul id="meine-runden" class="runden-liste"></ul>
+        </div>
       </div>
     </section>
 
@@ -45,6 +52,15 @@
         <p id="ende-text" class="untertitel"></p>
       </header>
       <div class="blatt-koerper">
+        <div id="mitspieler" hidden>
+          <h2 class="abschnitt erster">Rangliste <span id="live-punkt" class="live-punkt" title="Live: neue Antworten erscheinen sofort"></span></h2>
+          <ol id="rangliste" class="rangliste"></ol>
+          <p id="rangliste-knoepfe" class="rangliste-knoepfe" hidden>
+            Auf der Karte: <button id="alle-zeigen" class="link">alle zeigen</button> · <button id="nur-ich" class="link">nur mich</button>
+          </p>
+          <h2 class="abschnitt">Fragen</h2>
+        </div>
+        <p id="allein-hinweis" class="allein-hinweis" hidden>Noch hat niemand sonst diese Runde gespielt. Teile den Link: Sobald jemand antwortet, erscheinen die Antworten hier und auf der Karte, ohne neu zu laden.</p>
         <ol id="ende-liste" class="ergebnisliste"></ol>
         <button id="karte-zeigen" class="knopf breit nur-mobil">Alle auf der Karte</button>
         <button id="teilen" class="knopf haupt">Runde teilen</button>
@@ -57,6 +73,11 @@
   <header id="kopf" class="kasten" hidden>
     <div class="frage-zeile">
       <h2 id="frage-text"></h2>
+    </div>
+    <p id="kopf-mitspieler" class="kopf-mitspieler" hidden aria-live="polite"></p>
+    <div id="kopf-knoepfe" class="kopf-knoepfe" hidden>
+      <button id="kopf-nochmal" class="knopf haupt">Nochmal versuchen</button>
+      <button id="kopf-start" class="knopf">Zur Startseite</button>
     </div>
     <div class="fortschritt"><div id="fortschritt-balken"></div></div>
   </header>
@@ -71,6 +92,7 @@
     <button id="detail-zurueck" class="rund-knopf" aria-label="Zurück zur Auswertung"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg></button>
     <div class="detail-text"><strong id="detail-titel"></strong><small id="detail-unter"></small></div>
     <span id="detail-punkte" class="detail-punkte"></span>
+    <div id="detail-andere" class="chips" hidden></div>
   </header>
   <nav id="blaettern" class="kasten" aria-label="Fragen durchblättern">
     <button id="blaettern-zurueck" class="rund-knopf" aria-label="Vorherige Frage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg></button>
@@ -89,6 +111,7 @@
       <div id="rm-klick" class="rm-klick"></div>
       <div id="rm-info" class="rm-info"></div>
       <div id="rm-persoenlich" class="rm-persoenlich" hidden></div>
+      <div id="rm-andere" class="chips" hidden aria-label="Antworten der Mitspieler"></div>
     </div>
     <button id="weiter" class="knopf haupt">Nächste Frage</button>
   </section>
@@ -121,6 +144,21 @@
   <footer id="fuss">
     <button id="quellen-link" class="link">Kartendaten © OpenStreetMap-Mitwirkende, Stadt Leipzig</button>
   </footer>
+
+  <div id="hinweis" class="kasten hinweis" role="status" hidden></div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <dialog id="name-dialog" aria-labelledby="name-titel">
+    <form id="name-form" novalidate>
+      <h3 id="name-titel">Wie willst du heißen?</h3>
+      <input id="name-feld" class="name-feld" name="name" maxlength="24" autocomplete="nickname" autocapitalize="words" spellcheck="false" placeholder="Dein Benutzername" aria-label="Dein Name">
+      <p id="name-fehler" class="name-fehler" hidden></p>
+      <div class="dialog-knoepfe">
+        <button type="button" id="name-abbrechen" class="knopf">Abbrechen</button>
+        <button id="name-ok" class="knopf haupt">Speichern</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="quellen">
     <h3>Datenquellen und Lizenzen</h3>

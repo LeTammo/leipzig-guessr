@@ -1,17 +1,25 @@
 import { STARTTEXT, PUNKTE, FRAGETYPEN } from "./config.js";
 import { ladeDaten } from "./daten.js";
 import { Karte } from "./karte.js";
-import { neueRunde, zufallsRunde, merkeRunde, auswerten, ortsteilBei, strasseBei } from "./spiel.js";
-import { rundeAusLink, linkSuche, tagesrunde, tagText } from "./link.js";
-import { naechsterPunkt, abstandZuRahmen, punktInRingen } from "./geometrie.js";
+import { zufallsRunde, merkeRunde, auswerten, ortsteilBei, strasseBei } from "./spiel.js";
+import { rundeAusLink, rundeAusCode, linkSuche, tagesrunde, tagText } from "./link.js";
+import { naechsterPunkt, abstandZuRahmen, punktInRingen, formatEntfernung } from "./geometrie.js";
 import { ladeEinstellungen, verbindeFormular, ebenenOffen } from "./einstellungen.js";
+import { verbinden } from "./verbindung.js";
+import { nameBereinigen, spielerDarstellen, rangliste, spielerStatus, satz, namensliste } from "./spieler.js";
 
 const $ = (id) => document.getElementById(id);
 const zahl = (n) => n.toLocaleString("de-DE");
+const element = (tag, klasse, text) => {
+  const el = document.createElement(tag);
+  if (klasse) el.className = klasse;
+  if (text !== undefined) el.textContent = text;
+  return el;
+};
 
-let daten, karte;
+let daten, karte, verbindung;
 const einst = ladeEinstellungen();
-let runde = [];
+let runde = [];        // Fragen der Runde; jede kennt ihre Nummer `nr` in der gespeicherten Runde
 let rundeInfo = null;  // { code, opt, tag? } – daraus entsteht der Link
 // Runde aus der Adresse (geteilter Link oder Tagesrunde): startet ohne Startseite direkt nach dem Laden
 const ausLink = rundeAusLink(location.search);
@@ -25,11 +33,67 @@ function ladeText(text, fehler = false) {
   ziel.textContent = text;
   ziel.classList.toggle("fehler", fehler);
 }
-let ergebnisse = [];   // je Frage: { frage, richtig, punkte, abstand, klick, naechster, entfernungText }
-let nr = 0;
+let ergebnisse = [];   // je beantworteter Frage (Index wie in `runde`): { frage, richtig, punkte, abstand, klick, naechster, entfernungText }
+let nr = 0;            // Index der aktuellen Frage in `runde`
 let punkte = 0;
 let zustand = "laden"; // laden | start | frage | antwort | ende
 let tipp = null;       // gesetzt, aber noch nicht abgegeben: { x, y, massstab }
+
+// Mehrspieler
+let stand = null;          // Stand der Runde (siehe verbindung.js)
+let spieler = [];          // Spieler der Runde mit Farbe und Anzeigename (spielerDarstellen)
+let versteckt = new Set(); // auf der Karte ausgeblendete Mitspieler (je Runde gemerkt)
+let liveAbmelden = null;
+let aktiv = null;          // in der Auswertung aufgeklappte Frage (nicht auf dem Handy)
+
+// ----------------------------------------------------------------- Gemerkter Zustand
+// Damit ein Neuladen genau dort weitermacht, wo man war: Frage samt gesetztem Tipp und
+// Kartenausschnitt oder die Rückmeldung zur letzten Antwort. Die Antworten selbst liegen beim Server.
+const ANSICHT = "leipzig-spiel-ansicht";
+const VERSTECKT = "leipzig-spiel-versteckt";
+function lesen(schluessel, standard) {
+  try {
+    return JSON.parse(localStorage.getItem(schluessel)) ?? standard;
+  } catch {
+    return standard;
+  }
+}
+function schreiben(schluessel, wert) {
+  try {
+    if (wert === null) localStorage.removeItem(schluessel);
+    else localStorage.setItem(schluessel, JSON.stringify(wert));
+  } catch {}
+}
+function ansichtMerken() {
+  if (!rundeInfo || (zustand !== "frage" && zustand !== "antwort")) {
+    if (zustand !== "laden") schreiben(ANSICHT, null);
+    return;
+  }
+  schreiben(ANSICHT, {
+    code: rundeInfo.code, nr, phase: zustand, tipp,
+    karte: zustand === "frage" ? karte.ansichtJetzt : null,
+  });
+}
+function gemerkteAnsicht(code) {
+  const a = lesen(ANSICHT, null);
+  return a?.code === code ? a : null;
+}
+addEventListener("pagehide", ansichtMerken);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") ansichtMerken();
+});
+
+function versteckteLaden(code) {
+  return new Set(lesen(VERSTECKT, {})[code] || []);
+}
+function versteckteMerken() {
+  const alle = lesen(VERSTECKT, {});
+  delete alle[rundeInfo.code];
+  if (versteckt.size) alle[rundeInfo.code] = [...versteckt];
+  const codes = Object.keys(alle);
+  for (const c of codes.slice(0, Math.max(0, codes.length - 50))) delete alle[c];
+  schreiben(VERSTECKT, alle);
+}
 
 // ----------------------------------------------------------------- Start
 $("start-text").textContent = STARTTEXT;
@@ -108,35 +172,43 @@ function einstellungenGeaendert() {
 (async () => {
   try {
     ladeText("Karte wird geladen …");
+    const verbindungLaden = verbinden();
     daten = await ladeDaten((anteil) => ladeText(`Karte wird geladen … ${Math.round(anteil * 100)} %`));
     karte = new Karte($("karte"), daten);
     karte.beiKlick = klick;
     einstellungenGeaendert();
     raenderSetzen();
     karte.gesamtansicht(false);
-    ladeText("");
-    $("los").disabled = false;
-    $("eigene").disabled = false;
     quellenFuellen();
-    if (ausLink) {
-      rundeStarten(ausLink);
-    } else {
-      $("los").focus();
-      zustand = "start";
-      karte.setzeHoverModus({ typ: "alles" });
-    }
+    verbindung = await verbindungLaden;
+    verbindung.beiAusstehend = ausstehendGeaendert;
+    ladeText("");
   } catch (e) {
     console.error(e);
     ladeText("Die Kartendaten konnten nicht geladen werden.", true);
+    return;
+  }
+  // Beim ersten Besuch: Namen wählen (nur mit Server – ohne gibt es keine Mitspieler)
+  if (verbindung.modus === "server" && !verbindung.ich) await nameFragen(true);
+  ichZeigen();
+  $("los").disabled = false;
+  $("eigene").disabled = false;
+  if (ausLink) {
+    if (verbindung.hinweis) hinweisZeigen(verbindung.hinweis, 8000);
+    rundeOeffnen(ausLink);
+  } else {
+    startseiteZeigen(false);
   }
 })();
 
-$("los").addEventListener("click", () => rundeStarten(tagesrunde()));
+$("los").addEventListener("click", () => rundeOeffnen(tagesrunde()));
 $("eigene").addEventListener("click", eigeneRunde);
-$("nochmal").addEventListener("click", startseiteZeigen);
+$("nochmal").addEventListener("click", () => startseiteZeigen());
 $("teilen").addEventListener("click", teilen);
 $("weiter").addEventListener("click", weiter);
 $("abgeben").addEventListener("click", abgeben);
+$("kopf-nochmal").addEventListener("click", () => rundeInfo && rundeOeffnen(rundeInfo));
+$("kopf-start").addEventListener("click", () => startseiteZeigen());
 
 window.addEventListener("keydown", (ev) => {
   if (ev.target.closest("button, dialog, input")) return;
@@ -160,43 +232,279 @@ for (const b of document.querySelectorAll("#zoom button[data-zoom]")) {
   });
 }
 
+// ----------------------------------------------------------------- Name
+let nameErledigt = null;
+/** Fragt nach dem Namen. Beim ersten Mal lässt sich der Dialog nicht abbrechen. → Promise, sobald erledigt. */
+function nameFragen(erstesMal = false) {
+  const d = $("name-dialog");
+  $("name-titel").textContent = erstesMal ? "Wie willst du heißen?" : "Namen ändern";
+  $("name-ok").textContent = erstesMal ? "Los geht’s" : "Speichern";
+  $("name-abbrechen").hidden = erstesMal;
+  $("name-feld").value = erstesMal ? "" : verbindung.ich?.name || "";
+  $("name-fehler").hidden = true;
+  d.dataset.pflicht = erstesMal ? "1" : "";
+  d.showModal();
+  $("name-feld").focus();
+  $("name-feld").select();
+  return new Promise((fertig) => {
+    nameErledigt = fertig;
+  });
+}
+function nameDialogSchliessen() {
+  $("name-dialog").close();
+  nameErledigt?.();
+  nameErledigt = null;
+}
+$("name-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const fehler = (text) => {
+    $("name-fehler").textContent = text;
+    $("name-fehler").hidden = !text;
+  };
+  const name = nameBereinigen($("name-feld").value);
+  if (!name) return fehler("Bitte gib einen Namen mit 1 bis 24 Zeichen ein.");
+  $("name-ok").disabled = true;
+  try {
+    await verbindung.nameSetzen(name);
+    fehler("");
+    ichZeigen();
+    nameDialogSchliessen();
+  } catch (e) {
+    fehler(e.status ? e.message : "Keine Verbindung zum Server. Bitte nochmal versuchen.");
+  } finally {
+    $("name-ok").disabled = false;
+  }
+});
+$("name-dialog").addEventListener("cancel", (ev) => {
+  if ($("name-dialog").dataset.pflicht) ev.preventDefault();
+  else nameErledigt?.();
+});
+$("name-abbrechen").addEventListener("click", nameDialogSchliessen);
+$("name-aendern").addEventListener("click", () => nameFragen(false));
+
+function ichZeigen() {
+  const mitName = verbindung?.modus === "server" && !!verbindung.ich;
+  $("ich-zeile").hidden = !mitName;
+  if (mitName) $("ich-name").textContent = verbindung.ich.name;
+  $("verbindung-hinweis").hidden = !verbindung?.hinweis;
+  $("verbindung-hinweis").textContent = verbindung?.hinweis || "";
+}
+
+// ----------------------------------------------------------------- Hinweise
+let hinweisZeit = null;
+/** Kurzer Hinweis oben rechts; ohne Dauer bleibt er, bis er ersetzt oder entfernt wird. */
+function hinweisZeigen(text, dauer = 0) {
+  clearTimeout(hinweisZeit);
+  $("hinweis").textContent = text || "";
+  $("hinweis").hidden = !text;
+  if (text && dauer) hinweisZeit = setTimeout(() => ($("hinweis").hidden = true), dauer);
+}
+let ausstehendGemeldet = false;
+function ausstehendGeaendert(anzahl) {
+  if (anzahl) {
+    ausstehendGemeldet = true;
+    hinweisZeigen(`Keine Verbindung. ${anzahl === 1 ? "Deine Antwort wird" : `${anzahl} Antworten werden`} gespeichert, sobald der Server wieder erreichbar ist.`);
+  } else if (ausstehendGemeldet) {
+    ausstehendGemeldet = false;
+    hinweisZeigen("Wieder verbunden, alle Antworten sind gespeichert.", 3000);
+  }
+}
+function liveStatus(verbunden) {
+  $("live-punkt").classList.toggle("getrennt", !verbunden);
+  $("live-punkt").title = verbunden ? "Live: neue Antworten erscheinen sofort" : "Verbindung unterbrochen, wird neu aufgebaut …";
+}
+
+// ----------------------------------------------------------------- Startseite
+/** Zurück zur Startseite (Tagesrunde oder eigene Runde wählen). */
+function startseiteZeigen(animiert = true) {
+  liveBeenden();
+  zustand = "start";
+  rundeInfo = null;
+  schreiben(ANSICHT, null);
+  history.replaceState(null, "", location.pathname);
+  document.body.classList.remove("karten-ansicht");
+  document.body.classList.add("blatt-offen");
+  for (const id of ["ende", "kopf", "stand", "rueckmeldung", "kopf-knoepfe"]) $(id).hidden = true;
+  $("start").hidden = false;
+  tippSetzen(null);
+  $("blatt").scrollTop = 0;
+  karte.setzeUebersicht(null);
+  karte.setzeMarkierung(null);
+  karte.setzeAndere(null);
+  karte.setzeHoverModus({ typ: "alles" });
+  raenderSetzen();
+  karte.gesamtansicht(animiert);
+  $("los").focus({ preventScroll: true });
+  rundenUebersichtLaden();
+  tagesrundeBeobachten();
+}
+
+/*
+ * Startseite: Wer spielt die heutige Tagesrunde? Live, ohne selbst als anwesend zu zählen.
+ * „Ben spielt gerade. Anna und Carla haben schon gespielt.“ – wer nicht angefangen hat, kommt nicht vor.
+ */
+let beobachtenAbmelden = null;
+let tagesStand = null;
+function tagesrundeBeobachten() {
+  beobachtenBeenden();
+  const code = tagesrunde().code;
+  beobachtenAbmelden = verbindung.abonnieren(code, (s) => {
+    tagesStand = s;
+    tagesInfoZeigen();
+  }, null, { zuschauen: true });
+}
+function beobachtenBeenden() {
+  beobachtenAbmelden?.();
+  beobachtenAbmelden = null;
+  tagesStand = null;
+}
+function tagesInfoZeigen() {
+  const s = tagesStand;
+  const andere = s ? spielerDarstellen(s.spieler).filter((p) => !p.ich) : [];
+  const gruppe = (...arten) => andere.filter((p) => arten.includes(spielerStatus(p, s.anzahl))).map((p) => p.anzeige);
+  const spielt = gruppe("denkt");
+  const saetze = [satz(spielt, "spielt"), satz(gruppe("schaut", "fertig"), "gespielt"), satz(gruppe("geschlossen", "pausiert"), "angefangen")]
+    .filter(Boolean);
+  const info = $("tages-info");
+  info.hidden = !saetze.length;
+  info.classList.toggle("live", spielt.length > 0);
+  info.textContent = saetze.map((t) => `${t}.`).join(" ");
+}
+
+/** Knopf der Tagesrunde (starten / fortsetzen / ansehen) und die zuletzt gespielten Runden. */
+async function rundenUebersichtLaden() {
+  let runden = [];
+  try {
+    runden = await verbindung.meineRunden();
+  } catch (e) {
+    console.warn(e);
+  }
+  if (zustand !== "start") return;
+  const heute = tagesrunde().code;
+  const t = runden.find((r) => r.code === heute);
+  $("los").textContent = !t?.beantwortet ? "Tagesrunde starten"
+    : t.beantwortet < t.fragen ? `Tagesrunde fortsetzen · ${t.beantwortet}/${t.fragen}`
+      : `Tagesrunde ansehen · ${zahl(t.punkte)} Punkte`;
+
+  const liste = runden.filter((r) => r.code !== heute && rundeAusCode(r.code)).slice(0, 8);
+  $("meine-runden-bereich").hidden = !liste.length;
+  $("meine-runden").replaceChildren(...liste.map((r) => {
+    const info = rundeAusCode(r.code);
+    const fertig = r.beantwortet >= r.fragen;
+    const knopf = element("button", fertig ? "fertig" : "offen");
+    knopf.type = "button";
+    const was = element("span", "was", info.tag ? `Tagesrunde ${tagText(info.tag)}` : `Eigene Runde · ${info.opt.fragen} Fragen`);
+    const mit = r.anwesend?.length ? ` · ${satz(r.anwesend, "spielt")}` : r.spieler > 1 ? ` · ${r.spieler} Spieler` : "";
+    was.append(element("small", "", (fertig ? `${zahl(r.punkte)} Punkte` : `${r.beantwortet} von ${r.fragen} beantwortet`) + mit));
+    knopf.append(was, element("span", "status", fertig ? "Auswertung" : "Weiter"));
+    knopf.addEventListener("click", () => rundeOeffnen(info));
+    const li = element("li");
+    li.append(knopf);
+    return li;
+  }));
+}
+
 // ----------------------------------------------------------------- Runde
 function eigeneRunde() {
   const opt = { fragen: einst.fragen, typen: { ...einst.typen } };
-  const { code, fragen } = zufallsRunde(daten, opt);
-  rundeStarten({ code, opt }, fragen);
+  const { code } = zufallsRunde(daten, opt);
+  rundeOeffnen({ code, opt });
 }
 
-/** info = { code, opt, tag? }; fragen nur, wenn schon zusammengestellt. */
-function rundeStarten(info, fragen = neueRunde(daten, info.opt, info.code)) {
+function liveBeenden() {
+  liveAbmelden?.();
+  liveAbmelden = null;
+}
+
+let oeffnenNr = 0;
+/**
+ * Öffnet eine Runde (info = { code, opt, tag? }) und macht dort weiter, wo man war: bei der nächsten
+ * offenen Frage (mit gemerktem Tipp), der Rückmeldung zur letzten Antwort oder der Auswertung.
+ */
+async function rundeOeffnen(info) {
+  const aufruf = ++oeffnenNr;
+  liveBeenden();
+  beobachtenBeenden();
+  zustand = "laden";
   rundeInfo = info;
-  runde = fragen;
-  merkeRunde(runde);
   history.replaceState(null, "", location.pathname + linkSuche(info));
-  ergebnisse = [];
-  nr = 0;
-  punkte = 0;
-  document.body.classList.remove("blatt-offen");
-  karte.setzeUebersicht(null);
+  document.body.classList.remove("blatt-offen", "karten-ansicht");
+  for (const id of ["stand", "rueckmeldung", "kopf-knoepfe", "kopf-mitspieler"]) $(id).hidden = true;
   $("kopf").hidden = false;
-  $("stand").hidden = false;
+  $("frage-text").textContent = "Runde wird geladen …";
+  $("frage-text").classList.remove("fehler");
+  $("fortschritt-balken").style.width = "0";
+  tippSetzen(null);
+  karte.setzeMarkierung(null);
+  karte.setzeUebersicht(null);
+  karte.setzeAndere(null);
+  karte.setzeHoverModus(null);
+  raenderSetzen();
+
+  let r;
+  try {
+    r = await verbindung.rundeOeffnen(info, daten);
+  } catch (e) {
+    if (aufruf !== oeffnenNr) return;
+    // Cookie verloren (z. B. Browserdaten gelöscht): neu anmelden und nochmal
+    if (e.status === 401) {
+      await nameFragen(true);
+      ichZeigen();
+      return rundeOeffnen(info);
+    }
+    console.warn(e);
+    return rundeFehler(e.status ? e.message : "Keine Verbindung zum Server. Bitte gleich nochmal versuchen.");
+  }
+  if (aufruf !== oeffnenNr) return;
+  runde = r.fragen.filter(Boolean);
+  if (!runde.length) return rundeFehler("Diese Runde passt nicht mehr zu den aktuellen Kartendaten.");
+
+  ergebnisse = [];
+  aktiv = null;
+  versteckt = versteckteLaden(info.code);
+  standUebernehmen(r.stand, false);
+  if (!ergebnisse.length) merkeRunde(runde);
+  liveAbmelden = verbindung.abonnieren(info.code, (s) => {
+    if (rundeInfo?.code === info.code) standUebernehmen(s, true);
+  }, liveStatus);
   $("stand-gesamt").textContent = runde.length;
-  frageZeigen();
+
+  if (ergebnisse.length >= runde.length) return auswertungZeigen();
+  $("stand").hidden = false;
+  const gemerkt = gemerkteAnsicht(info.code);
+  if (gemerkt?.phase === "antwort" && gemerkt.nr === ergebnisse.length - 1) antwortZeigen(gemerkt.nr, true);
+  else frageZeigen(ergebnisse.length, gemerkt?.phase === "frage" && gemerkt.nr === ergebnisse.length ? gemerkt : null);
 }
 
-function frageZeigen() {
+function rundeFehler(text) {
+  zustand = "laden";
+  $("frage-text").textContent = text;
+  $("frage-text").classList.add("fehler");
+  $("kopf-knoepfe").hidden = false;
+  raenderSetzen();
+}
+
+/** Frage i zeigen; `gemerkt` stellt Tipp und Kartenausschnitt nach einem Neuladen wieder her. */
+function frageZeigen(i, gemerkt = null) {
+  nr = i;
   const f = runde[nr];
   zustand = "frage";
+  $("kopf").hidden = false;
   $("frage-text").textContent = f.text;
+  $("frage-text").classList.remove("fehler");
+  $("stand").hidden = false;
   $("stand-frage").textContent = nr + 1;
   standPunkte();
   $("fortschritt-balken").style.width = `${(nr / runde.length) * 100}%`;
   $("rueckmeldung").hidden = true;
-  tippSetzen(null);
   karte.setzeMarkierung(null);
+  karte.setzeAndere(null);
   karte.setzeHoverModus({ typ: f.typ, kategorie: f.el.kategorie, sbahn: !!f.el.sbahn });
+  kopfMitspielerZeigen();
   raenderSetzen();
-  karte.gesamtansicht();
+  if (gemerkt?.karte) karte.fliegeZu(gemerkt.karte, false);
+  else karte.gesamtansicht();
+  tippSetzen(gemerkt?.tipp || null);
 }
 
 /** Ein Klick setzt nur den Tipp; erst „Antwort abgeben“ wertet ihn aus. */
@@ -211,23 +519,265 @@ function tippSetzen(t) {
   tipp = t;
   karte?.setzeTipp(t && { x: t.x, y: t.y });
   $("tipp").hidden = !t;
+  if (zustand === "frage") ansichtMerken();
+}
+
+/** Ergebnis einer gespeicherten Antwort { nr, x, y, punkte, abstand, nx, ny }. */
+function ergebnisAus(frage, a) {
+  return {
+    frage, punkte: a.punkte, richtig: a.punkte === PUNKTE.max, abstand: a.abstand,
+    naechster: { x: a.nx, y: a.ny }, entfernungText: formatEntfernung(a.abstand), klick: { x: a.x, y: a.y },
+  };
 }
 
 function abgeben() {
   if (zustand !== "frage" || !tipp) return;
   const { x, y, massstab } = tipp;
-  tippSetzen(null);
-  zustand = "antwort";
   const f = runde[nr];
+  // Sofort selbst auswerten (gleiche Logik wie der Server), damit die Rückmeldung ohne Wartezeit kommt.
+  // Der Server rechnet nach; seine Punkte gelten.
   const erg = auswerten(f, x, y, massstab);
-  karte.setzeHoverModus(null);
-  punkte += erg.punkte;
-  ergebnisse.push({ frage: f, ...erg, klick: { x, y } });
+  const antwort = { nr: f.nr, x, y, massstab, punkte: erg.punkte, abstand: erg.abstand, nx: erg.naechster.x, ny: erg.naechster.y };
+  ergebnisse[nr] = ergebnisAus(f, antwort);
+  punkteZaehlen();
+  zustand = "antwort";
+  tippSetzen(null);
+  antwortZeigen(nr, true);
+  const code = rundeInfo.code, i = nr;
+  const bekannt = andereFuerKarte(i).length;
+  verbindung.abgeben(code, antwort)
+    .then((r) => {
+      if (!r?.stand || rundeInfo?.code !== code) return;
+      standUebernehmen(r.stand, true);
+      // Die Antworten der anderen gibt der Server erst nach der eigenen heraus: jetzt den Ausschnitt
+      // einmal so wählen, dass alle Guesses zu sehen sind (später eintreffende verschieben die Karte nicht).
+      if (zustand === "antwort" && nr === i && andereFuerKarte(i).length > bekannt) markieren(i, true);
+    })
+    .catch((e) => console.warn(e));
+}
 
-  rueckmeldungZeigen(f, erg, x, y);
-  markieren(ergebnisse.length - 1, !erg.richtig);
+/** Rückmeldung zur Antwort auf Frage i (auch nach dem Neuladen). */
+function antwortZeigen(i, zoomen) {
+  nr = i;
+  zustand = "antwort";
+  const e = ergebnisse[i];
+  $("kopf").hidden = false;
+  $("frage-text").textContent = e.frage.text;
+  $("stand").hidden = false;
+  $("stand-frage").textContent = i + 1;
+  karte.setzeHoverModus(null);
+  tippSetzen(null);
+  kopfMitspielerZeigen();
+  rueckmeldungZeigen(e, i);
+  markieren(i, zoomen);
   standPunkte();
-  $("fortschritt-balken").style.width = `${((nr + 1) / runde.length) * 100}%`;
+  $("fortschritt-balken").style.width = `${((i + 1) / runde.length) * 100}%`;
+  ansichtMerken();
+}
+
+function weiter() {
+  if (zustand !== "antwort") return;
+  // Erste offene Frage (falls in einem anderen Tab schon weitergespielt wurde)
+  if (ergebnisse.length < runde.length) frageZeigen(ergebnisse.length);
+  else auswertungZeigen();
+}
+
+function punkteZaehlen() {
+  punkte = ergebnisse.reduce((s, e) => s + e.punkte, 0);
+}
+
+// ----------------------------------------------------------------- Mitspieler
+/**
+ * Übernimmt einen neuen Stand der Runde (beim Öffnen, nach der eigenen Antwort und live, sobald
+ * jemand antwortet, beitritt oder sich umbenennt) und aktualisiert, was gerade zu sehen ist.
+ */
+function standUebernehmen(s, istLive) {
+  const alt = stand;
+  stand = s;
+  spieler = spielerDarstellen(s.spieler);
+  const ich = spieler.find((p) => p.ich)?.id;
+  const meine = new Map(s.antworten.filter((a) => a.spieler === ich).map((a) => [a.nr, a]));
+  const bestaetigt = [];
+  for (const f of runde) {
+    const a = meine.get(f.nr);
+    if (!a) break;
+    bestaetigt.push(ergebnisAus(f, a));
+  }
+  // Eigene Antworten, die der Server noch nicht kennt, nicht verlieren
+  const vorher = ergebnisse;
+  ergebnisse = bestaetigt.length >= vorher.length ? bestaetigt : [...bestaetigt, ...vorher.slice(bestaetigt.length)];
+  punkteZaehlen();
+  if (!istLive) return;
+
+  if (zustand === "frage" && ergebnisse.length > nr) {
+    antwortZeigen(nr, true); // in einem anderen Tab beantwortet
+  } else if (zustand === "frage") {
+    kopfMitspielerZeigen();
+  } else if (zustand === "antwort") {
+    const neu = ergebnisse[nr], alt = vorher[nr];
+    // Galt eine andere Antwort (zuerst in einem anderen Tab abgegeben), diese zeigen
+    if (alt && neu && (neu.klick.x !== alt.klick.x || neu.klick.y !== alt.klick.y || neu.punkte !== alt.punkte)) {
+      antwortZeigen(nr, true);
+    } else {
+      chipsFuellen($("rm-andere"), nr);
+      karte.setzeAndere(andereFuerKarte(nr));
+    }
+    standPunkte();
+  } else if (zustand === "ende") {
+    auswertungAktualisieren();
+    if (alt) neuigkeitenMelden(alt, s);
+  }
+}
+
+/** In der Auswertung: kleiner Hinweis, wenn jemand geguesst hat oder neu mitspielt. */
+function neuigkeitenMelden(alt, neu) {
+  const bekannt = new Set(alt.antworten.map((a) => `${a.spieler} ${a.nr}`));
+  const neueJe = new Map();
+  for (const a of neu.antworten) {
+    const s = spielerVon(a.spieler);
+    if (!s || s.ich || bekannt.has(`${a.spieler} ${a.nr}`)) continue;
+    if (!neueJe.has(s)) neueJe.set(s, []);
+    neueJe.get(s).push(a);
+  }
+  const alteSpieler = new Set(alt.spieler.map((p) => p.id));
+  for (const s of spieler) {
+    if (!s.ich && !alteSpieler.has(s.id) && !neueJe.has(s)) toast(`${s.anzeige} spielt jetzt mit`, { farbe: s.farbe });
+  }
+  for (const [s, liste] of neueJe) {
+    const a = liste.at(-1);
+    const i = runde.findIndex((f) => f.nr === a.nr);
+    if (i < 0) continue;
+    toast(liste.length > 1 ? `${s.anzeige} hat ${liste.length}-mal geguesst` : `${s.anzeige} hat geguesst`, {
+      farbe: s.farbe,
+      unter: `Frage ${i + 1}: ${a.punkte === PUNKTE.max ? "Treffer" : `${formatEntfernung(a.abstand)} daneben`} · ${a.punkte} Punkte`,
+      beiKlick: () => frageInAuswertung(i),
+    });
+  }
+}
+
+/** Auswertung: Frage i auswählen und auf der Karte zeigen (auf dem Handy bildschirmfüllend). */
+function frageInAuswertung(i) {
+  if (zustand !== "ende") return;
+  if (handy.matches) return kartenAnsicht(i);
+  aktiv = i;
+  endeListeFuellen();
+  markieren(i, true);
+  $("ende-liste").children[i]?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+/** Kurze Meldung oben rechts, verschwindet nach ein paar Sekunden; höchstens drei gleichzeitig. */
+function toast(text, { unter, farbe, beiKlick } = {}) {
+  const el = element(beiKlick ? "button" : "div", "toast kasten");
+  if (beiKlick) {
+    el.type = "button";
+    el.title = "Auf der Karte zeigen";
+  }
+  const zeichen = element("i", "zeichen");
+  if (farbe) zeichen.style.setProperty("--farbe", farbe);
+  const textEl = element("span", "toast-text", text);
+  if (unter) textEl.append(element("small", "", unter));
+  el.append(zeichen, textEl);
+  const weg = () => {
+    el.classList.add("weg");
+    setTimeout(() => el.remove(), 250);
+  };
+  el.addEventListener("click", () => {
+    beiKlick?.();
+    weg();
+  });
+  const liste = $("toasts");
+  liste.prepend(el);
+  while (liste.children.length > 3) liste.lastElementChild.remove();
+  setTimeout(weg, 6000);
+}
+
+/** Fragekopf: was die Mitspieler gerade tun („Ben denkt gerade nach“). Nur während einer Frage. */
+function kopfMitspielerZeigen() {
+  const el = $("kopf-mitspieler");
+  const texte = zustand === "frage" ? anwesenheitsSaetze(mitspieler(), ["denkt", "schaut", "geschlossen"]) : [];
+  const vorher = el.hidden;
+  el.hidden = !texte.length;
+  el.textContent = texte.join(" · ");
+  el.classList.toggle("live", mitspieler().some((s) => s.anwesend));
+  if (vorher !== el.hidden) raenderSetzen();
+}
+
+/** Sätze je Status, z. B. ["Ben und Carla denken gerade nach", "Anna hat das Spiel geschlossen"]. */
+function anwesenheitsSaetze(liste, arten) {
+  return arten
+    .map((art) => satz(liste.filter((s) => spielerStatus(s, runde.length) === art).map((s) => s.anzeige), art))
+    .filter(Boolean);
+}
+
+// Texte wie „hat das Spiel geschlossen“ laufen nach einer Weile ab
+setInterval(() => {
+  if (zustand === "frage") kopfMitspielerZeigen();
+  else if (zustand === "antwort") chipsFuellen($("rm-andere"), nr);
+  else if (zustand === "ende") ranglisteFuellen(platzierung());
+  else if (zustand === "start" && tagesStand) tagesInfoZeigen();
+}, 60_000);
+
+const spielerVon = (id) => spieler.find((s) => s.id === id);
+const mitspieler = () => spieler.filter((s) => !s.ich);
+
+/** Alle Antworten auf Frage i (die eigene aus `ergebnisse`), beste zuerst: [{ s, punkte, abstand, … }]. */
+function antwortenZu(i) {
+  const f = runde[i];
+  const liste = (stand?.antworten || [])
+    .filter((a) => a.nr === f.nr)
+    .map((a) => ({ ...a, s: spielerVon(a.spieler) }))
+    .filter((a) => a.s && !a.s.ich);
+  const ich = spieler.find((s) => s.ich);
+  const e = ergebnisse[i];
+  if (ich && e) liste.push({ s: ich, punkte: e.punkte, abstand: e.abstand, x: e.klick.x, y: e.klick.y });
+  return liste.sort((a, b) => b.punkte - a.punkte || a.abstand - b.abstand);
+}
+
+/** Antworten der eingeblendeten Mitspieler auf Frage i – für die Karte. */
+function andereFuerKarte(i) {
+  return antwortenZu(i)
+    .filter((a) => !a.s.ich && !versteckt.has(a.s.id))
+    .map((a) => ({
+      x: a.x, y: a.y, nx: a.nx, ny: a.ny, richtig: a.punkte === PUNKTE.max, entfernung: formatEntfernung(a.abstand),
+      farbe: a.s.farbe, kuerzel: a.s.kuerzel, name: a.s.anzeige,
+    }));
+}
+
+/** Kleines Farbzeichen eines Spielers (eigener: Pin-Form). */
+function farbzeichen(s) {
+  const i = element("i", s.ich ? "zeichen ich" : "zeichen");
+  if (!s.ich) i.style.setProperty("--farbe", s.farbe);
+  return i;
+}
+
+/** Mitspieler-Ergebnisse zu Frage i als kleine Marken: wer wie viele Punkte, wer fehlt noch. */
+function chipsFuellen(ziel, i) {
+  const andere = mitspieler();
+  ziel.hidden = !andere.length;
+  if (!andere.length) return ziel.replaceChildren();
+  const MAX = 10;
+  const alle = antwortenZu(i);
+  let gezeigt = alle.slice(0, MAX);
+  const ich = alle.find((a) => a.s.ich);
+  if (ich && !gezeigt.includes(ich)) gezeigt = [...gezeigt.slice(0, MAX - 1), ich];
+  const kinder = gezeigt.map((a) => {
+    const platz = 1 + alle.filter((b) => b.punkte > a.punkte).length;
+    const chip = element("span", `chip${a.s.ich ? " ich" : ""}${versteckt.has(a.s.id) ? " versteckt" : ""}`);
+    chip.title = `${platz}. ${a.s.anzeige}: ${a.punkte === PUNKTE.max ? "Treffer" : `${formatEntfernung(a.abstand)} daneben`}`;
+    chip.append(farbzeichen(a.s), element("span", "name", a.s.ich ? "Du" : a.s.anzeige), element("b", "", a.punkte));
+    return chip;
+  });
+  if (alle.length > gezeigt.length) kinder.push(element("span", "chip mehr", `+${alle.length - gezeigt.length}`));
+  // Wer diese Frage noch nicht beantwortet hat: was er gerade tut
+  const offen = andere.filter((s) => !alle.some((a) => a.s === s));
+  const texte = anwesenheitsSaetze(offen, ["denkt", "geschlossen"]);
+  const pausiert = offen.filter((s) => spielerStatus(s, runde.length) === "pausiert").map((s) => s.anzeige);
+  if (pausiert.length) texte.push(`noch offen bei ${namensliste(pausiert)}`);
+  if (texte.length) {
+    const el = element("span", `offen${offen.some((s) => s.anwesend) ? " live" : ""}`, texte.join(" · "));
+    kinder.push(el);
+  }
+  ziel.replaceChildren(...kinder);
 }
 
 /** Zeigt die Lösung einer Frage auf der Karte (auch aus der Auswertung heraus). */
@@ -241,11 +791,14 @@ function markieren(i, zoomen) {
     naechster: e.naechster, entfernungText: e.entfernungText,
     label: f.name, labelPunkt,
   });
+  const andere = andereFuerKarte(i);
+  karte.setzeAndere(andere);
   if (zoomen) {
     // Ausschnitt mit Klick und Lösung: Klick, nächster Punkt der Lösung und Beschriftung.
     // Flächen (Ortsteil, Park, See …) kommen ganz dazu; bei Linien (Straße, Fluss, Bahnlinie)
     // nur der Abschnitt beim Klick – sonst würde bei langen Linien der Klick zu klein.
-    const pkte = [e.klick, e.naechster, labelPunkt];
+    // Dazu die eingeblendeten Mitspieler, damit alle Guesses zu sehen sind.
+    const pkte = [e.klick, e.naechster, labelPunkt, ...andere];
     let r = [Infinity, Infinity, -Infinity, -Infinity];
     for (const p of pkte) r = [Math.min(r[0], p.x), Math.min(r[1], p.y), Math.max(r[2], p.x), Math.max(r[3], p.y)];
     if (f.typ === "ortsteil" || (f.typ === "ort" && el.geomtyp === "flaeche")) {
@@ -257,18 +810,19 @@ function markieren(i, zoomen) {
   }
 }
 
-function rueckmeldungZeigen(f, erg, x, y) {
+function rueckmeldungZeigen(e, i) {
+  const f = e.frage;
   const box = $("rueckmeldung");
-  const art = erg.richtig ? "richtig" : erg.punkte > 0 ? "teil" : "falsch";
+  const art = e.richtig ? "richtig" : e.punkte > 0 ? "teil" : "falsch";
   box.classList.remove("richtig", "teil", "falsch");
   box.classList.add(art);
   $("rm-titel").textContent =
     art === "richtig" ? "Treffer"
-      : art === "teil" && erg.punkte >= 40 ? `Knapp vorbei, ${erg.entfernungText} daneben`
-        : `${erg.entfernungText} daneben`;
-  $("rm-punkte").textContent = `+${erg.punkte}`;
+      : art === "teil" && e.punkte >= 40 ? `Knapp vorbei, ${e.entfernungText} daneben`
+        : `${e.entfernungText} daneben`;
+  $("rm-punkte").textContent = `+${e.punkte}`;
 
-  $("rm-klick").textContent = erg.richtig ? "" : beschreibeKlick(x, y, f);
+  $("rm-klick").textContent = e.richtig ? "" : beschreibeKlick(e.klick.x, e.klick.y, f);
 
   const info = $("rm-info");
   info.replaceChildren();
@@ -300,7 +854,9 @@ function rueckmeldungZeigen(f, erg, x, y) {
   persoenlich.hidden = !(f.typ === "ort" && f.el.text);
   persoenlich.textContent = f.el.text || "";
 
-  $("weiter").textContent = nr + 1 < runde.length ? "Nächste Frage" : "Zur Auswertung";
+  chipsFuellen($("rm-andere"), i);
+
+  $("weiter").textContent = ergebnisse.length < runde.length ? "Nächste Frage" : "Zur Auswertung";
   box.hidden = false;
   $("weiter").focus({ preventScroll: true });
 }
@@ -411,22 +967,20 @@ function ortsteileEntlang(linie) {
   return gefunden;
 }
 
-function weiter() {
-  if (zustand !== "antwort") return;
-  nr++;
-  if (nr < runde.length) frageZeigen();
-  else auswertungZeigen();
-}
-
 // ----------------------------------------------------------------- Ende
-/** Alle Ergebnisse der Runde gleichzeitig auf der Karte. */
-function uebersichtZeigen() {
+/** Alle Ergebnisse der Runde gleichzeitig auf der Karte (dazu die eingeblendeten Mitspieler). */
+function uebersichtZeigen(zoomen = true) {
   karte.setzeMarkierung(null);
   karte.setzeUebersicht(ergebnisse.map((e, i) => ({
     nr: i + 1, typ: e.frage.typ, element: e.frage.el, klick: e.klick, naechster: e.naechster,
     richtig: e.richtig, teil: !e.richtig && e.punkte > 0,
   })));
+  const andere = ergebnisse.flatMap((_, i) => andereFuerKarte(i));
+  karte.setzeAndere(andere);
+  if (!zoomen) return;
+  // Ausschnitt mit allen Guesses: den eigenen und denen der eingeblendeten Mitspieler
   let r = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const p of andere) r = [Math.min(r[0], p.x), Math.min(r[1], p.y), Math.max(r[2], p.x), Math.max(r[3], p.y)];
   for (const e of ergebnisse) {
     for (const p of [e.klick, e.naechster]) {
       r = [Math.min(r[0], p.x), Math.min(r[1], p.y), Math.max(r[2], p.x), Math.max(r[3], p.y)];
@@ -436,73 +990,152 @@ function uebersichtZeigen() {
   else karte.gesamtansicht();
 }
 
+/** Rangliste der Runde; die eigenen Punkte kommen aus den eigenen Ergebnissen (auch noch nicht bestätigte). */
+function platzierung() {
+  return rangliste(spieler.map((s) => (s.ich ? { ...s, punkte, beantwortet: ergebnisse.length } : s)));
+}
+
 function auswertungZeigen() {
   zustand = "ende";
-  $("kopf").hidden = true;
-  $("stand").hidden = true;
-  $("rueckmeldung").hidden = true;
-  $("start").hidden = true;
+  schreiben(ANSICHT, null);
+  for (const id of ["kopf", "stand", "rueckmeldung", "start"]) $(id).hidden = true;
   $("ende").hidden = false;
+  tippSetzen(null);
   document.body.classList.add("blatt-offen");
-  karte.setzeMarkierung(null);
+  karte.setzeHoverModus(null);
+  aktiv = null;
+  $("teilen").textContent = "Runde teilen";
+  $("teilen-text").hidden = true;
+  auswertungAktualisieren(false);
   raenderSetzen();
   uebersichtZeigen();
+  $("blatt").scrollTop = 0;
+  $("teilen").focus({ preventScroll: true });
+}
 
-  const n = runde.length;
-  const max = n * PUNKTE.max;
+/** Titel, Rangliste, Fragenliste und Karte der Auswertung – auch live, wenn jemand antwortet. */
+function auswertungAktualisieren(karteAuch = true) {
+  const max = runde.length * PUNKTE.max;
   const quote = punkte / max;
-  const treffer = ergebnisse.filter((e) => e.richtig).length;
   $("ende-titel").textContent =
     quote >= 0.9 ? "Leipzig-Profi" : quote >= 0.7 ? "Richtig stark" : quote >= 0.45 ? "Gut gemacht" : quote >= 0.20 ? "Ein guter Anfang" : "Versuch es nochmal";
   const wo = rundeInfo.tag ? `Tagesrunde ${tagText(rundeInfo.tag)}: ` : "";
-  $("ende-text").textContent = `${wo}${zahl(punkte)} von ${zahl(max)} Punkten`;
-  $("teilen").textContent = "Runde teilen";
-  $("teilen-text").hidden = true;
+  const liste = platzierung();
+  const platz = liste.length > 1 ? ` · Platz ${liste.find((s) => s.ich).platz} von ${liste.length}` : "";
+  $("ende-text").textContent = `${wo}${zahl(punkte)} von ${zahl(max)} Punkten${platz}`;
 
+  ranglisteFuellen(liste);
+  endeListeFuellen();
+  if (!karteAuch) return;
+  if (document.body.classList.contains("karten-ansicht")) kartenAnsicht(ansichtNr, false);
+  else if (aktiv !== null) markieren(aktiv, false);
+  else uebersichtZeigen(false);
+}
+
+/** Fokus nach dem Neuaufbau einer Liste an dieselbe Stelle zurück. */
+function mitFokus(liste, aufbauen) {
+  const vorher = document.activeElement?.closest(`#${liste.id} li`)?.dataset.schluessel;
+  aufbauen();
+  if (vorher) liste.querySelector(`li[data-schluessel="${CSS.escape(vorher)}"] button`)?.focus({ preventScroll: true });
+}
+
+function ranglisteFuellen(liste) {
+  const mehrere = liste.length > 1;
+  $("mitspieler").hidden = !mehrere;
+  $("allein-hinweis").hidden = mehrere || verbindung.modus !== "server";
+  if (!mehrere) return;
+  mitFokus($("rangliste"), () => $("rangliste").replaceChildren(...liste.map((s) => {
+    const li = element("li", `${s.ich ? "ich" : ""}${versteckt.has(s.id) ? " versteckt" : ""}`);
+    li.dataset.schluessel = s.id;
+    const zeile = element(s.ich ? "div" : "button", "zeile");
+    const name = element("span", "name", s.anzeige);
+    const fortschritt = `${s.beantwortet} von ${runde.length} Fragen`;
+    const unter = s.ich ? "Du" : {
+      denkt: `denkt gerade nach · ${fortschritt}`,
+      schaut: "schaut sich die Auswertung an",
+      geschlossen: `hat das Spiel geschlossen · ${fortschritt}`,
+      pausiert: fortschritt,
+      fertig: "",
+    }[spielerStatus(s, runde.length)];
+    if (!s.ich && s.anwesend) li.classList.add("anwesend");
+    if (unter) name.append(element("small", "", unter));
+    zeile.append(element("span", "platz", `${s.platz}.`), farbzeichen(s), name, element("span", "pkt", zahl(s.punkte)));
+    if (!s.ich) {
+      zeile.type = "button";
+      zeile.setAttribute("aria-pressed", String(!versteckt.has(s.id)));
+      zeile.title = versteckt.has(s.id) ? "Auf der Karte einblenden" : "Auf der Karte ausblenden";
+      zeile.addEventListener("click", () => {
+        if (versteckt.has(s.id)) versteckt.delete(s.id);
+        else versteckt.add(s.id);
+        versteckteMerken();
+        auswertungAktualisieren();
+      });
+    }
+    li.append(zeile);
+    return li;
+  })));
+  $("rangliste-knoepfe").hidden = mitspieler().length < 2;
+}
+
+$("alle-zeigen").addEventListener("click", () => {
+  versteckt.clear();
+  versteckteMerken();
+  auswertungAktualisieren();
+});
+$("nur-ich").addEventListener("click", () => {
+  versteckt = new Set(mitspieler().map((s) => s.id));
+  versteckteMerken();
+  auswertungAktualisieren();
+});
+
+function endeListeFuellen() {
   const liste = $("ende-liste");
-  liste.replaceChildren();
-  ergebnisse.forEach((e, i) => {
-    const li = document.createElement("li");
-    li.className = e.richtig ? "ok" : e.punkte > 0 ? "teil" : "nein";
-    const knopf = document.createElement("button");
+  mitFokus(liste, () => liste.replaceChildren(...ergebnisse.map((e, i) => {
+    const li = element("li", e.richtig ? "ok" : e.punkte > 0 ? "teil" : "nein");
+    li.dataset.schluessel = i;
+    if (aktiv === i) li.classList.add("aktiv");
+    const knopf = element("button");
     knopf.type = "button";
-    const nrEl = document.createElement("span");
-    nrEl.className = "nr";
-    nrEl.textContent = i + 1;
-    const was = document.createElement("span");
-    was.className = "was";
-    was.textContent = e.frage.name;
-    const unter = document.createElement("small");
-    unter.textContent = e.richtig ? e.frage.art : `${e.frage.art}, ${e.entfernungText} daneben`;
-    was.append(unter);
-    const pkt = document.createElement("span");
-    pkt.className = "pkt";
-    pkt.textContent = e.punkte;
-    knopf.append(nrEl, was, pkt);
+    const was = element("span", "was", e.frage.name);
+    const alle = antwortenZu(i);
+    let unter = e.richtig ? e.frage.art : `${e.frage.art}, ${e.entfernungText} daneben`;
+    if (alle.length > 1) unter += ` · Platz ${1 + alle.filter((a) => a.punkte > e.punkte).length} von ${alle.length}`;
+    was.append(element("small", "", unter));
+    knopf.append(element("span", "nr", i + 1), was, element("span", "pkt", e.punkte));
+    knopf.setAttribute("aria-expanded", String(aktiv === i));
     knopf.addEventListener("click", () => {
-      if (handy.matches) {
-        kartenAnsicht(i);
-        return;
-      }
-      if (li.classList.contains("aktiv")) {
-        li.classList.remove("aktiv");
-        uebersichtZeigen();
-        return;
-      }
-      for (const x of liste.children) x.classList.toggle("aktiv", x === li);
-      markieren(i, true);
+      if (handy.matches) return kartenAnsicht(i);
+      aktiv = aktiv === i ? null : i;
+      endeListeFuellen();
+      if (aktiv === null) uebersichtZeigen();
+      else markieren(i, true);
     });
     li.append(knopf);
-    liste.append(li);
-  });
-  $("blatt").scrollTop = 0;
-  $("teilen").focus({ preventScroll: true });
+    if (aktiv === i && alle.length > 1) li.append(vergleichListe(alle));
+    return li;
+  })));
+}
+
+/** Aufgeklappte Frage: alle Antworten im Vergleich. */
+function vergleichListe(alle) {
+  const ul = element("ul", "vergleich");
+  for (const a of alle) {
+    const li = element("li", versteckt.has(a.s.id) ? "versteckt" : "");
+    li.append(
+      farbzeichen(a.s),
+      element("span", "name", a.s.ich ? "Du" : a.s.anzeige),
+      element("span", "weg", a.punkte === PUNKTE.max ? "Treffer" : formatEntfernung(a.abstand)),
+      element("span", "pkt", a.punkte),
+    );
+    ul.append(li);
+  }
+  return ul;
 }
 
 // ----------------------------------------------------------------- Auswertung auf der Karte (Handy)
 // Eine Frage (i) oder alle (null) bildschirmfüllend auf der Karte; Zurück-Geste und -Knopf schließen.
 let ansichtNr = null;
-function kartenAnsicht(i) {
+function kartenAnsicht(i, zoomen = true) {
   if (!document.body.classList.contains("karten-ansicht")) {
     history.pushState({ karte: true }, "");
     document.body.classList.add("karten-ansicht");
@@ -514,19 +1147,21 @@ function kartenAnsicht(i) {
     : e.richtig ? e.frage.art : `${e.frage.art}, ${e.entfernungText} daneben`;
   $("detail-punkte").textContent = e ? e.punkte : "";
   $("detail-punkte").className = `detail-punkte ${!e ? "" : e.richtig ? "ok" : e.punkte > 0 ? "teil" : "nein"}`;
+  if (e) chipsFuellen($("detail-andere"), i);
+  else $("detail-andere").hidden = true;
   $("blaettern-stand").textContent = e ? `${i + 1} / ${ergebnisse.length}` : "Alle";
   $("blaettern-zurueck").disabled = i === null;
   $("blaettern-vor").disabled = i === ergebnisse.length - 1;
   raenderSetzen();
-  if (e) markieren(i, true);
-  else uebersichtZeigen();
+  if (e) markieren(i, zoomen);
+  else uebersichtZeigen(zoomen);
 }
 
 function kartenAnsichtSchliessen() {
   if (!document.body.classList.contains("karten-ansicht")) return;
   document.body.classList.remove("karten-ansicht");
   raenderSetzen();
-  uebersichtZeigen();
+  if (zustand === "ende") uebersichtZeigen();
   if (ansichtNr !== null) $("ende-liste").children[ansichtNr]?.scrollIntoView({ block: "nearest" });
 }
 
@@ -536,21 +1171,6 @@ window.addEventListener("popstate", kartenAnsichtSchliessen);
 $("blaettern-zurueck").addEventListener("click", () => kartenAnsicht(ansichtNr ? ansichtNr - 1 : null));
 $("blaettern-vor").addEventListener("click", () => kartenAnsicht(ansichtNr === null ? 0 : ansichtNr + 1));
 
-/** Zurück zur Startseite (Tagesrunde oder eigene Runde wählen). */
-function startseiteZeigen() {
-  zustand = "start";
-  history.replaceState(null, "", location.pathname);
-  $("ende").hidden = true;
-  $("start").hidden = false;
-  $("blatt").scrollTop = 0;
-  karte.setzeUebersicht(null);
-  karte.setzeMarkierung(null);
-  karte.setzeHoverModus({ typ: "alles" });
-  raenderSetzen();
-  karte.gesamtansicht();
-  $("los").focus({ preventScroll: true });
-}
-
 /** Ergebnis ohne Lösungen (nur Entfernung und Punkte je Frage) plus Link zur Runde. */
 function teilText() {
   const max = runde.length * PUNKTE.max;
@@ -559,8 +1179,10 @@ function teilText() {
     const farbe = e.richtig ? "🟩" : e.punkte > 0 ? "🟨" : "🟥";
     return `${farbe} ${i + 1}. ${e.richtig ? "Treffer" : e.entfernungText} · ${e.punkte}`;
   });
+  const liste = platzierung();
+  const platz = liste.length > 1 ? ` · Platz ${liste.find((s) => s.ich).platz} von ${liste.length}` : "";
   const link = location.origin + location.pathname + linkSuche(rundeInfo);
-  return [kopf, `${zahl(punkte)} von ${zahl(max)} Punkten`, "", ...zeilen, "", `Schaffst du mehr? ${link}`].join("\n");
+  return [kopf, `${zahl(punkte)} von ${zahl(max)} Punkten${platz}`, "", ...zeilen, "", `Schaffst du mehr? ${link}`].join("\n");
 }
 
 async function teilen() {

@@ -58,13 +58,27 @@ export function einstellungenAus(code) {
   return { fragen, typen };
 }
 
+/** Ist `tag` ein echtes Datum JJJJ-MM-TT? */
+function gueltigerTag(tag) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(tag)) return false;
+  const [j, m, t] = tag.split("-").map(Number);
+  const d = new Date(j, m - 1, t);
+  return d.getFullYear() === j && d.getMonth() === m - 1 && d.getDate() === t;
+}
+
 /** Liest eine Runde aus der Adresse: → { code, opt, tag? } oder null. */
 export function rundeAusLink(suche) {
   const p = new URLSearchParams(suche);
   const tag = p.get("tag");
-  if (tag && /^\d{4}-\d{2}-\d{2}$/.test(tag)) return tagesrunde(tag);
-  const code = p.get("runde");
-  const opt = code && einstellungenAus(code);
+  if (tag) return gueltigerTag(tag) ? tagesrunde(tag) : null;
+  return rundeAusCode(p.get("runde") || "");
+}
+
+/** Runde zu einem Code (auch "tag-JJJJ-MM-TT" der Tagesrunde): → { code, opt, tag? } oder null. */
+export function rundeAusCode(code) {
+  if (typeof code !== "string") return null;
+  if (code.startsWith("tag-")) return gueltigerTag(code.slice(4)) ? tagesrunde(code.slice(4)) : null;
+  const opt = einstellungenAus(code);
   return opt ? { code, opt } : null;
 }
 

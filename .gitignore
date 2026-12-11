@@ -6,3 +6,6 @@ __pycache__/
 /data/
 # Erzeugte Spieldaten
 web/data/
+
+# Datenbank des Mehrspieler-Servers
+/var/
