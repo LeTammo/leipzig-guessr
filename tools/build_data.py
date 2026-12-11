@@ -432,7 +432,9 @@ def stadtgrenze_aus_ortsteilen(ortsteile):
 
     Eine Kante eines Ortsteils liegt innen, wenn ihre Mitte (fast) auf dem Rand
     eines anderen Ortsteils liegt. Die übrigen Kanten bilden die Stadtgrenze.
-    Gibt eine Liste von Linienzügen zurück."""
+    Gibt (Stadtgrenze, innere Grenzen) als Listen von Linienzügen zurück. Jede innere
+    Grenze kommt nur einmal vor (vom Ortsteil mit der kleineren Nummer), damit die Karte
+    gemeinsame Grenzen nicht doppelt und mit versetzten Strichen zeichnet."""
     raster = Raster(200)
     kanten = []  # (ortsteil-index, a, b)
     for i, ot in enumerate(ortsteile):
@@ -450,14 +452,16 @@ def stadtgrenze_aus_ortsteilen(ortsteile):
         t = 0 if ll == 0 else max(0, min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / ll))
         return math.hypot(a[0] + t * dx - p[0], a[1] + t * dy - p[1])
 
-    aussen = []
+    aussen, innen = [], []
     for i, a, b in kanten:
         m = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-        innen = any(kanten[k][0] != i and abstand_segment(m, kanten[k][1], kanten[k][2]) < 3
-                    for k in raster.nahe(*m))
-        if not innen:
+        nachbarn = {kanten[k][0] for k in raster.nahe(*m)
+                    if kanten[k][0] != i and abstand_segment(m, kanten[k][1], kanten[k][2]) < 3}
+        if not nachbarn:
             aussen.append([a, b])
-    return zusammenfuegen(aussen)
+        elif min(nachbarn) > i:
+            innen.append([a, b])
+    return zusammenfuegen(aussen), zusammenfuegen(innen)
 
 
 def baue_grenzen(einst):
@@ -500,9 +504,10 @@ def baue_grenzen(einst):
     for n in (leicht | schwer) - {o["name"] for o in ortsteile}:
         log(f"   Hinweis: Ortsteil '{n}' aus einstellungen.json gibt es nicht.")
 
-    grenze = stadtgrenze_aus_ortsteilen(ortsteile)
+    grenze, innen = stadtgrenze_aus_ortsteilen(ortsteile)
     log(f"Stadtgrenze: {len(grenze)} Linienzug/-züge, {sum(laenge(z) for z in grenze) / 1000:.0f} km")
-    return ortsteile, grenze, quelle
+    log(f"Ortsteilgrenzen: {len(innen)} Linienzug/-züge, {sum(laenge(z) for z in innen) / 1000:.0f} km")
+    return ortsteile, grenze, innen, quelle
 
 
 class Stadt:
@@ -1284,12 +1289,70 @@ def zuege_fuer_db(zuege, tol):
     return aus
 
 
+# Toleranzen der vereinfachten Detailstufen in Metern (passend zu DETAILSTUFEN in web/js/karte.js)
+DETAIL_TOLERANZEN = (4, 16)
+
+
+def detailstufen(a, geschlossen):
+    """Detailstufe je Punkt eines flachen Linienzugs [x0, y0, x1, y1, …] als Ziffernfolge:
+    "2" bleibt auch bei 16 m Toleranz, "1" nur bei 4 m, "0" nur in voller Auflösung.
+
+    Douglas-Peucker wählt unabhängig von der Toleranz dieselben Teilungspunkte, nur die Tiefe
+    hängt davon ab. Ein Punkt bleibt also bei Toleranz t genau dann, wenn sein Abstand und die
+    Abstände aller Teilungspunkte darüber größer als t sind. So reicht ein Durchlauf für alle Stufen."""
+    n = len(a) // 2
+    wert = [0.0] * n
+    wert[0] = wert[-1] = math.inf
+    stapel = [(0, n - 1, math.inf)]
+    while stapel:
+        i, j, oben = stapel.pop()
+        if j - i < 2:
+            continue
+        ax, ay, bx, by = a[2 * i], a[2 * i + 1], a[2 * j], a[2 * j + 1]
+        dx, dy = bx - ax, by - ay
+        ll = dx * dx + dy * dy
+        max_d, idx = -1.0, -1
+        for k in range(i + 1, j):
+            px, py = a[2 * k] - ax, a[2 * k + 1] - ay
+            if ll:
+                t = max(0.0, min(1.0, (px * dx + py * dy) / ll))
+                px -= t * dx
+                py -= t * dy
+            d = px * px + py * py
+            if d > max_d:
+                max_d, idx = d, k
+        w = min(math.sqrt(max_d), oben)
+        wert[idx] = w
+        stapel.append((i, idx, w))
+        stapel.append((idx, j, w))
+    fein, grob = DETAIL_TOLERANZEN
+    return "".join("2" if w > grob else "1" if w > fein else "0" for w in wert)
+
+
+def detailstufen_hinzu(spieldaten):
+    """Ergänzt jede Linien- und Flächengeometrie um "stufen" (je Ring/Linienzug eine Ziffernfolge,
+    siehe detailstufen). Die Karte vereinfacht damit ohne eigene Rechnung beim Laden."""
+    def mit_stufen(el, geschlossen):
+        el["stufen"] = [detailstufen(a, geschlossen) for a in el["geom"]]
+
+    for h in spieldaten["hintergrund"]:
+        mit_stufen(h, h["typ"] == "flaeche")
+    for o in spieldaten["ortsteile"]:
+        mit_stufen(o, True)
+    for liste in ("strassen", "linien"):
+        for el in spieldaten[liste]:
+            mit_stufen(el, False)
+    for o in spieldaten["orte"]:
+        if o["geomtyp"] in ("flaeche", "linie"):
+            mit_stufen(o, o["geomtyp"] == "flaeche")
+
+
 def main():
     t0 = time.time()
     einst = json.loads((CONTENT / "einstellungen.json").read_text(encoding="utf-8"))
     rahmen = kartenrahmen()
 
-    ortsteile, grenze, ot_quelle = baue_grenzen(einst)
+    ortsteile, grenze, ot_grenzen, ot_quelle = baue_grenzen(einst)
     stadt = Stadt(ortsteile)
     flaechen, hlinien = baue_natur(einst)
     strassen, autobahnen = baue_strassen(einst, stadt)
@@ -1313,6 +1376,8 @@ def main():
         {"art": "stadt", "typ": "flaeche", "name": "Leipzig",
          "geom": [r for o in ortsteile for r in ringe_fuer_db(o["ringe"], 4)]},
         {"art": "stadtgrenze", "typ": "linie", "name": "Leipzig", "geom": zuege_fuer_db(grenze, 4)},
+        # Innere Ortsteilgrenzen, jede nur einmal (die Karte zeichnet sie gestrichelt)
+        {"art": "ortsteilgrenze", "typ": "linie", "name": "", "geom": zuege_fuer_db(ot_grenzen, 4)},
     ]
     for art, name, ringe in flaechen:
         g = ringe_fuer_db(ringe, 4 if art in ("wasser", "flussflaeche") else 6)
@@ -1362,6 +1427,8 @@ def main():
              "radius_m": o["radius"], "x": round(o["x"]), "y": round(o["y"]), "geomtyp": o["geomtyp"],
              "geom": orte_geom(o), "text": o["text"]} for o in orte],
     }
+
+    detailstufen_hinzu(spieldaten)
 
     # Erst in eine temporäre Datei schreiben, damit nie eine halbfertige Datei ausgeliefert wird
     DATEN_PFAD.parent.mkdir(parents=True, exist_ok=True)

@@ -49,6 +49,7 @@ html, body { overscroll-behavior: none; }
   cursor: crosshair;
   touch-action: none;
 }
+#karte.greift { cursor: grab; }
 #karte.zieht { cursor: grabbing; }
 
 .kasten {
