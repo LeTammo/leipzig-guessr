@@ -48,30 +48,30 @@
 
     <section id="ende" class="blatt-inhalt" hidden>
       <header class="titel">
+        <button id="karte-zeigen" class="rund-knopf titel-knopf nur-mobil" title="Auf der Karte" aria-label="Alle Antworten auf der Karte"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20zM9 4v13.5M15 6.5V20"/></svg></button>
         <h1 id="ende-titel"></h1>
         <p id="ende-text" class="untertitel"></p>
       </header>
       <div class="blatt-koerper">
         <div id="mitspieler" hidden>
-          <h2 class="abschnitt erster">Rangliste <span id="live-punkt" class="live-punkt" title="Live: neue Antworten erscheinen sofort"></span></h2>
+          <h2 class="abschnitt erster">Rangliste <span id="live-punkt" class="live-punkt" title="Live"></span></h2>
           <ol id="rangliste" class="rangliste"></ol>
           <p id="rangliste-knoepfe" class="rangliste-knoepfe" hidden>
             Auf der Karte: <button id="alle-zeigen" class="link">alle zeigen</button> · <button id="nur-ich" class="link">nur mich</button>
           </p>
           <h2 class="abschnitt">Fragen</h2>
         </div>
-        <p id="allein-hinweis" class="allein-hinweis" hidden>Noch hat niemand sonst diese Runde gespielt. Teile den Link: Sobald jemand antwortet, erscheinen die Antworten hier und auf der Karte, ohne neu zu laden.</p>
         <ol id="ende-liste" class="ergebnisliste"></ol>
-        <button id="karte-zeigen" class="knopf breit nur-mobil">Alle auf der Karte</button>
         <button id="teilen" class="knopf haupt">Runde teilen</button>
         <textarea id="teilen-text" class="teilen-text" readonly hidden aria-label="Zusammenfassung zum Teilen"></textarea>
-        <button id="nochmal" class="knopf breit">Neue Runde</button>
+        <button id="nochmal" class="knopf breit">Zur Startseite</button>
       </div>
     </section>
   </aside>
 
   <header id="kopf" class="kasten" hidden>
     <div class="frage-zeile">
+      <button id="kopf-zurueck" class="rund-knopf" title="Zur Startseite" aria-label="Zur Startseite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5 12 4l8.5 7.5M6 10v10h12V10"/></svg></button>
       <h2 id="frage-text"></h2>
     </div>
     <p id="kopf-mitspieler" class="kopf-mitspieler" hidden aria-live="polite"></p>

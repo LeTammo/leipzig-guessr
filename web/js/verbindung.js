@@ -9,7 +9,8 @@
  *   abgeben(code, antwort)   → { antwort, stand } oder null (wird nachgereicht)
  *   abonnieren(code, beiStand, beiVerbindung, { zuschauen }) → Funktion zum Abmelden
  *                            (zuschauen: ohne beizutreten und ohne als anwesend zu zählen)
- *   meineRunden()            → [{ code, beitritt, beantwortet, punkte, spieler, fragen, anwesend: [Namen] }]
+ *   meineRunden()            → [{ code, beitritt, zuletzt, beantwortet, punkte, spieler, fragen, anwesend: [Namen] }]
+ *                              (zuletzt: letzte eigene Antwort, sonst Beitritt)
  *
  * stand = { anzahl, spieler: [{ id, name, beitritt, beantwortet, punkte, ich, anwesend, verlassen }],
  *           antworten: [{ spieler, nr, x, y, punkte, abstand, nx, ny }] }
@@ -216,7 +217,7 @@ class LokaleVerbindung {
     if (!r) return null;
     let a = r.antworten.find((b) => b.nr === antwort.nr);
     if (!a) {
-      a = { nr: antwort.nr, x: antwort.x, y: antwort.y, punkte: antwort.punkte, abstand: antwort.abstand, nx: antwort.nx, ny: antwort.ny };
+      a = { nr: antwort.nr, x: antwort.x, y: antwort.y, punkte: antwort.punkte, abstand: antwort.abstand, nx: antwort.nx, ny: antwort.ny, zeit: Date.now() };
       r.antworten.push(a);
       schreiben(LOKAL, alle);
     }
@@ -233,6 +234,7 @@ class LokaleVerbindung {
     return Object.entries(alle)
       .map(([code, r]) => ({
         code, beitritt: r.beitritt, beantwortet: r.antworten.length, spieler: 1, fragen: r.schluessel.length,
+        zuletzt: Math.max(r.beitritt, ...r.antworten.map((a) => a.zeit || 0)),
         punkte: r.antworten.reduce((s, a) => s + a.punkte, 0),
       }))
       .sort((a, b) => b.beitritt - a.beitritt)

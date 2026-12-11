@@ -264,6 +264,7 @@ test("Meine Runden und statische Dateien", async () => {
   const { daten } = await gabi.anfrage("GET", "api/meine-runden");
   assert.deepEqual(daten.runden.map((r) => [r.code, r.beantwortet, r.fragen]), [["tag-2026-12-06", 0, 10]]);
   assert.ok(rundeAusCode(daten.runden[0].code));
+  assert.equal(daten.runden[0].zuletzt, daten.runden[0].beitritt); // noch keine Antwort: Zeit des Beitritts
 
   const seite = await fetch(basis);
   assert.equal(seite.status, 200);

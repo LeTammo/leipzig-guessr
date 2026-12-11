@@ -29,6 +29,8 @@ if (ausLink) {
 }
 /** Ladefortschritt bzw. Fehler – auf der Startseite oder bei direktem Start im Fragekopf. */
 function ladeText(text, fehler = false) {
+  // Aus einem Rundenlink steht der Ladestand in der Frage – die Startseite bleibt dann leer
+  if (ausLink) $("lade-status").textContent = "";
   const ziel = ausLink ? $("frage-text") : $("lade-status");
   ziel.textContent = text;
   ziel.classList.toggle("fehler", fehler);
@@ -209,6 +211,7 @@ $("weiter").addEventListener("click", weiter);
 $("abgeben").addEventListener("click", abgeben);
 $("kopf-nochmal").addEventListener("click", () => rundeInfo && rundeOeffnen(rundeInfo));
 $("kopf-start").addEventListener("click", () => startseiteZeigen());
+$("kopf-zurueck").addEventListener("click", () => startseiteZeigen());
 
 window.addEventListener("keydown", (ev) => {
   if (ev.target.closest("button, dialog, input")) return;
@@ -260,20 +263,19 @@ function nameSchritt(schritt, vorhanden = null) {
   $("name-fehler").hidden = true;
   $("name-feld").hidden = schritt !== "eingabe";
   if (schritt === "eingabe") {
-    $("name-titel").textContent = erstesMal ? "Wie willst du heißen?" : "Name oder Spieler wechseln";
-    $("name-text").textContent = erstesMal
-      ? "Du hast schon auf einem anderen Gerät gespielt? Dann gib denselben Namen ein und spiel dort weiter, wo du aufgehört hast."
-      : "Ein neuer Name benennt dich um. Gibst du den Namen von jemandem ein, der schon spielt, spielst du auf diesem Gerät als diese Person weiter.";
+    $("name-titel").textContent = erstesMal ? "Wie willst du heißen?" : "Name ändern";
+    $("name-text").textContent = erstesMal ? "Schon auf einem anderen Gerät gespielt? Dann gib denselben Namen ein." : "";
+    $("name-text").hidden = !erstesMal;
     $("name-ok").textContent = erstesMal ? "Los geht’s" : "Speichern";
     $("name-abbrechen").textContent = "Abbrechen";
     $("name-abbrechen").hidden = erstesMal;
   } else {
     const { name, runden, zuletzt } = vorhanden;
     $("name-titel").textContent = `Bist du das, ${name}?`;
-    $("name-text").textContent = (runden
+    $("name-text").textContent = runden
       ? `${name} hat schon ${runden === 1 ? "eine Runde" : `${runden} Runden`} gespielt, zuletzt ${wannText(zuletzt)}.`
-      : `${name} ist schon angemeldet, hat aber noch keine Runde gespielt.`)
-      + ` Wenn du das bist, spielst du hier einfach weiter.`;
+      : `${name} ist schon angemeldet, hat aber noch keine Runde gespielt.`;
+    $("name-text").hidden = false;
     $("name-ok").textContent = "Ja, das bin ich";
     $("name-abbrechen").textContent = "Anderer Name";
     $("name-abbrechen").hidden = false;
@@ -293,8 +295,8 @@ $("name-form").addEventListener("submit", async (ev) => {
   const d = $("name-dialog");
   const rueckfrage = d.dataset.schritt === "rueckfrage";
   const name = rueckfrage ? d.dataset.vorhanden : nameBereinigen($("name-feld").value);
-  // Rückfrage nur beim ersten Besuch; wer schon spielt und einen vorhandenen Namen eingibt, wechselt direkt
-  const uebernehmen = rueckfrage || !d.dataset.pflicht;
+  // Ein vergebener Name führt immer erst zur Rückfrage („Bist du das?“), nie direkt zum Spielerwechsel
+  const uebernehmen = rueckfrage;
   if (!name) return fehler("Bitte gib einen Namen mit 1 bis 24 Zeichen ein.");
   const vorher = verbindung.ich?.id;
   $("name-ok").disabled = true;
@@ -363,7 +365,7 @@ function ausstehendGeaendert(anzahl) {
 }
 function liveStatus(verbunden) {
   $("live-punkt").classList.toggle("getrennt", !verbunden);
-  $("live-punkt").title = verbunden ? "Live: neue Antworten erscheinen sofort" : "Verbindung unterbrochen, wird neu aufgebaut …";
+  $("live-punkt").title = verbunden ? "Live" : "Verbindung unterbrochen";
 }
 
 // ----------------------------------------------------------------- Startseite
@@ -438,7 +440,11 @@ async function rundenUebersichtLaden() {
     : t.beantwortet < t.fragen ? `Tagesrunde fortsetzen · ${t.beantwortet}/${t.fragen}`
       : `Tagesrunde ansehen · ${zahl(t.punkte)} Punkte`;
 
-  const liste = runden.filter((r) => r.code !== heute && rundeAusCode(r.code)).slice(0, 8);
+  // Unfertige Runden verschwinden eine Stunde nach der letzten Antwort aus der Liste
+  const offenBis = Date.now() - 3600_000;
+  const liste = runden
+    .filter((r) => r.code !== heute && rundeAusCode(r.code) && (r.beantwortet >= r.fragen || (r.zuletzt ?? r.beitritt) > offenBis))
+    .slice(0, 8);
   $("meine-runden-bereich").hidden = !liste.length;
   $("meine-runden").replaceChildren(...liste.map((r) => {
     const info = rundeAusCode(r.code);
@@ -1094,7 +1100,6 @@ function mitFokus(liste, aufbauen) {
 function ranglisteFuellen(liste) {
   const mehrere = liste.length > 1;
   $("mitspieler").hidden = !mehrere;
-  $("allein-hinweis").hidden = mehrere || verbindung.modus !== "server";
   if (!mehrere) return;
   mitFokus($("rangliste"), () => $("rangliste").replaceChildren(...liste.map((s) => {
     const li = element("li", `${s.ich ? "ich" : ""}${versteckt.has(s.id) ? " versteckt" : ""}`);
@@ -1257,7 +1262,7 @@ async function teilen() {
   }
   try {
     await navigator.clipboard.writeText(text);
-    knopf.textContent = "Kopiert – jetzt einfügen und teilen";
+    knopf.textContent = "Kopiert";
   } catch {
     feld.select();
   }

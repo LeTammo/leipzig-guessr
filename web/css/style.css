@@ -262,13 +262,6 @@ body.blatt-offen .blatt { display: block; }
 .rangliste .versteckt .name { text-decoration: line-through; text-decoration-color: var(--linie); }
 .rangliste-knoepfe { margin: 0 0 4px; font-size: 13px; color: var(--grau); }
 .rangliste-knoepfe .link { color: var(--blau); }
-.allein-hinweis {
-  margin: 0 0 20px;
-  padding: 8px 12px;
-  border-left: 4px solid var(--gelb);
-  background: #fffbea;
-  font-size: 14px;
-}
 
 /* Aufgeklappte Frage in der Auswertung: alle Antworten im Vergleich */
 .vergleich { list-style: none; margin: 0; padding: 2px 4px 8px 34px; background: var(--blau-hell); }
@@ -387,7 +380,14 @@ body.blatt-offen .blatt { display: block; }
   padding: 10px 18px 14px;
   text-align: center;
 }
+/* Links der Knopf zur Startseite, rechts ein gleich breiter Platzhalter – die Frage bleibt mittig */
+.frage-zeile { display: flex; align-items: center; gap: 6px; margin: -4px -10px 0; }
+.frage-zeile::after { content: ""; width: 40px; flex: none; }
+#kopf-zurueck { width: 40px; height: 40px; }
+#kopf-zurueck svg { width: 22px; height: 22px; }
 #frage-text {
+  flex: 1;
+  min-width: 0;
   margin: 2px 0 0;
   font-family: var(--schmal);
   font-weight: 600;
@@ -631,6 +631,7 @@ button.toast:hover { background: var(--blau-hell); }
 }
 .rund-knopf svg, .ebenen-symbol { width: 24px; height: 24px; fill: none; stroke: var(--blau); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .rund-knopf:disabled svg { stroke: var(--linie); }
+.titel-knopf { display: none; } /* nur auf dem Handy, siehe unten */
 
 /* ================================================================ Handy */
 @media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
@@ -658,7 +659,10 @@ button.toast:hover { background: var(--blau-hell); }
   .ergebnisliste button { padding: 12px 4px; grid-template-columns: 26px 1fr auto 14px; }
   .ergebnisliste button::after { content: "›"; grid-column: 4; font-size: 22px; line-height: 1; color: var(--linie); align-self: center; }
   .nur-mobil { display: block; }
-  #karte-zeigen { margin-bottom: 12px; }
+  /* Auswertung: Kartenknopf oben rechts im Titel */
+  #ende .titel { position: relative; padding-right: 64px; }
+  .titel-knopf.nur-mobil { display: grid; position: absolute; top: calc(14px + var(--oben)); right: 10px; }
+  .titel-knopf svg { width: 28px; height: 28px; }
   .teilen-text { font-size: 16px; }
 
   /* Frage oben über die ganze Breite */
@@ -671,6 +675,9 @@ button.toast:hover { background: var(--blau-hell); }
     padding: 8px 12px 11px;
   }
   #frage-text { font-size: 22px; line-height: 1.12; margin: 0; }
+  .frage-zeile { margin: -4px -6px 0; gap: 2px; }
+  .frage-zeile::after { width: 0; }
+  #kopf-zurueck { align-self: flex-start; margin-top: -2px; }
 
   /* Spielstand unten links, Kartenknöpfe unten rechts, beide schweben über den Leisten */
   #stand, #werkzeuge { bottom: var(--boden); transition: bottom 0.22s ease-out; }

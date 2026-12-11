@@ -96,7 +96,8 @@ export class Speicher {
       meineRunden: q(`SELECT t.runde AS code, t.beitritt, r.fragen,
                         (SELECT COUNT(*) FROM antworten a WHERE a.runde = t.runde AND a.spieler = t.spieler) AS beantwortet,
                         (SELECT COALESCE(SUM(punkte), 0) FROM antworten a WHERE a.runde = t.runde AND a.spieler = t.spieler) AS punkte,
-                        (SELECT COUNT(*) FROM teilnahmen u WHERE u.runde = t.runde) AS spieler
+                        (SELECT COUNT(*) FROM teilnahmen u WHERE u.runde = t.runde) AS spieler,
+                        COALESCE((SELECT MAX(zeit) FROM antworten a WHERE a.runde = t.runde AND a.spieler = t.spieler), t.beitritt) AS zuletzt
                       FROM teilnahmen t JOIN runden r ON r.code = t.runde
                       WHERE t.spieler = ? ORDER BY t.beitritt DESC LIMIT ?`),
       rundenVon: q("SELECT runde FROM teilnahmen WHERE spieler = ?"),
@@ -231,7 +232,7 @@ export class Speicher {
   }
   meineRunden(spieler, anzahl = 20) {
     return this.sql.meineRunden.all(spieler, anzahl).map((r) => ({
-      code: r.code, beitritt: r.beitritt, beantwortet: r.beantwortet, punkte: r.punkte, spieler: r.spieler,
+      code: r.code, beitritt: r.beitritt, zuletzt: r.zuletzt, beantwortet: r.beantwortet, punkte: r.punkte, spieler: r.spieler,
       fragen: JSON.parse(r.fragen),
     }));
   }
