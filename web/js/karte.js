@@ -385,7 +385,8 @@ export class Karte {
     this.schild.className = "karten-schild";
     this.schild.hidden = true;
     document.body.append(this.schild);
-    this.kacheln = new Kacheln((ctx, v, w, h) => this.ebenenZeichnen(ctx, v, w, h), FARBEN.hintergrund);
+    this.kacheln = new Kacheln((ctx, v, w, h, ox, oy) => this.ebenenZeichnen(ctx, v, w, h, ox, oy), FARBEN.hintergrund);
+    if (/[?&]debug\b/.test(location.search)) this.messungStarten();
     this.ebenenBauen();
     this.ereignisse();
     this.groesseAnpassen();
@@ -450,15 +451,17 @@ export class Karte {
     ];
     this.punktPfade = new Map(); // fertige Kreis-/Quadratpfade je Punktliste und Radius
 
-    // Alle Detailstufen im Leerlauf vorbereiten, damit das erste Zoomen nicht hakt
-    // (Safari kennt requestIdleCallback nicht: dann in kleinen Schritten mit kurzen Pausen)
+    // Alle Detailstufen im Leerlauf vorbereiten, damit das erste Zoomen nicht hakt – die groben zuerst
+    // (die Gesamtansicht braucht sie), in Häppchen von wenigen Millisekunden. Safari kennt
+    // requestIdleCallback nicht: dort mit kurzen Pausen dazwischen.
     const leerlauf = window.requestIdleCallback
-      ? (f) => requestIdleCallback(f, { timeout: 1000 })
-      : (f) => setTimeout(f, 30);
-    const offen = Object.values(e).filter((x) => x instanceof Ebene)
-      .flatMap((x) => DETAILSTUFEN.map((_, i) => () => x.kacheln(i)));
+      ? (f) => requestIdleCallback(f, { timeout: 500 })
+      : (f) => setTimeout(f, 0);
+    const ebenen = Object.values(e).filter((x) => x instanceof Ebene);
+    const offen = DETAILSTUFEN.map((_, i) => i).reverse().flatMap((i) => ebenen.map((x) => () => x.kacheln(i)));
     const weiter = () => offen.length && leerlauf(() => {
-      offen.shift()();
+      const t = performance.now();
+      while (offen.length && performance.now() - t < 6) offen.shift()();
       weiter();
     });
     weiter();
@@ -931,6 +934,7 @@ export class Karte {
   }
 
   jetztZeichnen() {
+    const t0 = this.messung && performance.now();
     const { ctx, dpr } = this;
     const { s, cx, cy } = this.ansicht;
     const F = FARBEN;
@@ -974,20 +978,54 @@ export class Karte {
     else if (this.uebersicht) this.uebersichtZeichnen(px);
     this.kartenrahmen();
     if (mehr) this.zeichnen(); // fehlende Kacheln im nächsten Bild
+    if (this.messung) this.messen(t0);
   }
 
-  /** Alle Kartenebenen für die Ansicht v auf eine Fläche von w × h Pixeln zeichnen. */
-  ebenenZeichnen(ctx, v, w, h) {
+  /*
+   * Testanzeige (Adresse mit ?debug): Zahlen zum Zeichnen, um Ruckler auf echten Geräten zu finden.
+   * Bilder/s und längste Pause zählen nur, solange sich die Karte bewegt.
+   */
+  messungStarten() {
+    const el = document.createElement("div");
+    el.style.cssText = "position:fixed;left:4px;top:4px;z-index:9999;padding:4px 6px;font:11px/1.35 ui-monospace,monospace;"
+      + "background:rgba(0,0,0,.72);color:#fff;pointer-events:none;white-space:pre;border-radius:4px";
+    document.body.append(el);
+    this.messung = { el, bilder: 0, summe: 0, max: 0, pause: 0, letztes: 0, gebaut: this.kacheln.statistik.gebaut, seit: performance.now() };
+  }
+
+  messen(t0) {
+    const m = this.messung, jetzt = performance.now(), dauer = jetzt - t0;
+    if (!this.ruhig && m.letztes && jetzt - m.letztes < 1000) m.pause = Math.max(m.pause, jetzt - m.letztes);
+    m.letztes = jetzt;
+    m.bilder++;
+    m.summe += dauer;
+    m.max = Math.max(m.max, dauer);
+    if (jetzt - m.seit < 1000) return;
+    const st = this.kacheln.statistik, sek = (jetzt - m.seit) / 1000;
+    m.el.textContent = [
+      `${(m.bilder / sek).toFixed(0)} Bilder/s · längste Pause ${m.pause.toFixed(0)} ms`,
+      `Bild Ø ${(m.summe / m.bilder).toFixed(1)} ms · max ${m.max.toFixed(1)} ms`,
+      `Kachel Ø ${st.kachelZeit.toFixed(1)} ms · neu ${((st.gebaut - m.gebaut) / sek).toFixed(0)}/s · ${st.anzahl} im Speicher`,
+      `Maßstab ${this.ansicht.s.toFixed(3)} · dpr ${this.dpr} · ${this.w}×${this.h}`,
+    ].join("\n");
+    Object.assign(m, { bilder: 0, summe: 0, max: 0, pause: 0, gebaut: st.gebaut, seit: jetzt });
+  }
+
+  /**
+   * Alle Kartenebenen für die Ansicht v auf eine Fläche von w × h CSS-Pixeln zeichnen, deren linke obere
+   * Ecke bei (ox, oy) Gerätepixeln liegt (ein Platz im Kachelatlas).
+   */
+  ebenenZeichnen(ctx, v, w, h, ox = 0, oy = 0) {
     const { dpr, ebenen: e } = this;
     const { s, cx, cy } = v;
     const F = FARBEN;
 
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, ox, oy);
     ctx.fillStyle = F.hintergrund;
     ctx.fillRect(0, 0, w, h);
 
     // Ab hier in Kartenmetern zeichnen
-    ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (w / 2 - cx * s), dpr * (h / 2 - cy * s));
+    ctx.setTransform(dpr * s, 0, 0, dpr * s, ox + dpr * (w / 2 - cx * s), oy + dpr * (h / 2 - cy * s));
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
     const z = strichFaktor(s);
