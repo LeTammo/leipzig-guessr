@@ -106,8 +106,10 @@ async function koerper(req) {
  * @param {string} o.web             Verzeichnis mit index.html
  * @param {boolean} [o.vertraueProxy] X-Forwarded-For / -Proto auswerten (hinter Caddy/nginx)
  * @param {number} [o.gnadenfrist]    Millisekunden, die man nach dem Schließen noch als anwesend gilt
+ * @param {(text: string) => void} [o.protokoll] bekommt eine Zeile, wenn jemand eine Runde öffnet,
+ *   beendet oder verlässt (start.mjs schreibt sie in die Serverausgabe)
  */
-export function spielServer({ daten, speicher, web, vertraueProxy = false, gnadenfrist = GNADENFRIST_MS }) {
+export function spielServer({ daten, speicher, web, vertraueProxy = false, gnadenfrist = GNADENFRIST_MS, protokoll = () => {} }) {
   const webPfad = resolve(web);
   const abos = new Map(); // Rundencode → Set({ res, spieler })
   const rundenCache = new Map(); // Rundencode → { schluessel, fragen }
@@ -117,6 +119,24 @@ export function spielServer({ daten, speicher, web, vertraueProxy = false, gnade
   const gehtGerade = new Map();   // → Timer der Gnadenfrist
   const verlassen = new Map();    // → Zeitpunkt, zu dem die letzte Verbindung endete
   const anwesend = (code, id) => verbindungen.has(`${code} ${id}`) || gehtGerade.has(`${code} ${id}`);
+  const namen = new Map();        // → Name (für das Protokoll)
+
+  /** Wer gerade eine Runde offen hat: [{ name, code }] */
+  function aktive() {
+    return [...new Set([...verbindungen.keys(), ...gehtGerade.keys()])].map((k) => ({
+      name: namen.get(k) ?? "?", code: k.slice(0, k.indexOf(" ")),
+    }));
+  }
+  /** Fortschritt eines Spielers in einer Runde, z. B. "3/10, 2140 Punkte" */
+  function fortschritt(code, id) {
+    const meine = speicher.antworten(code).filter((a) => a.spieler === id);
+    const punkte = meine.reduce((summe, a) => summe + (a.punkte || 0), 0);
+    return { beantwortet: meine.length, anzahl: runde(code).fragen.filter(Boolean).length, punkte };
+  }
+  function melde(text) {
+    const n = aktive().length;
+    protokoll(`${text} · gerade ${n === 1 ? "1 Spieler" : `${n} Spieler`} aktiv`);
+  }
 
   // ------------------------------------------------------------ Spieler
   /** → { id, name, hash } der Sitzung oder null */
@@ -240,6 +260,11 @@ export function spielServer({ daten, speicher, web, vertraueProxy = false, gnade
       gehtGerade.delete(schluessel);
       verlassen.delete(schluessel);
       verbindungen.set(schluessel, (verbindungen.get(schluessel) || 0) + 1);
+      namen.set(schluessel, spieler.name);
+      if (kommt) {
+        const f = fortschritt(code, spieler.id);
+        melde(`▶ ${spieler.name} spielt Runde ${code} (${f.beantwortet}/${f.anzahl} beantwortet)`);
+      }
     }
     if (kommt) melden(code); // schickt allen (auch diesem Abo) den neuen Stand
     else senden(abo, "stand", stand(code, spieler.id, basis));
@@ -255,6 +280,10 @@ export function spielServer({ daten, speicher, web, vertraueProxy = false, gnade
         gehtGerade.delete(schluessel);
         if (verbindungen.has(schluessel)) return;
         verlassen.set(schluessel, Date.now());
+        const name = namen.get(schluessel);
+        namen.delete(schluessel);
+        const f = fortschritt(code, spieler.id);
+        melde(`■ ${name} hat Runde ${code} geschlossen (${f.beantwortet}/${f.anzahl} beantwortet)`);
         melden(code);
       }, gnadenfrist).unref());
     });
@@ -354,7 +383,11 @@ export function spielServer({ daten, speicher, web, vertraueProxy = false, gnade
       const neu = speicher.antwortSpeichern(code, s.id, {
         nr, x, y, massstab: s2, punkte: erg.punkte, abstand: erg.abstand, nx: erg.naechster.x, ny: erg.naechster.y,
       });
-      if (neu) melden(code);
+      if (neu) {
+        melden(code);
+        const f = fortschritt(code, s.id);
+        if (f.beantwortet === f.anzahl) melde(`✓ ${s.name} hat Runde ${code} beendet (${f.punkte} Punkte)`);
+      }
       // Gab es schon eine Antwort (zweiter Tab, doppelt gesendet), gilt die erste.
       return json(res, 200, { antwort: speicher.antwort(code, s.id, nr), neu, stand: stand(code, s.id) });
     }
@@ -414,6 +447,8 @@ export function spielServer({ daten, speicher, web, vertraueProxy = false, gnade
       }
     }
   });
+
+  server.aktive = aktive;
 
   /** Beendet offene Live-Verbindungen (sonst wartet server.close() auf sie). */
   server.liveBeenden = () => {

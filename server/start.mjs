@@ -58,7 +58,11 @@ try {
 }
 const daten = aufbereiten(JSON.parse(gunzipSync(roh).toString("utf8")));
 const speicher = new Speicher(dbPfad);
-const server = spielServer({ daten, speicher, web, vertraueProxy: proxy });
+const zeit = () => new Date().toLocaleTimeString("de-DE", { timeZone: "Europe/Berlin" });
+const server = spielServer({
+  daten, speicher, web, vertraueProxy: proxy,
+  protokoll: (text) => console.log(`${zeit()}  ${text}`),
+});
 
 server.on("error", (e) => {
   console.error(e.code === "EADDRINUSE" ? `Port ${port} ist schon belegt – anderen wählen, z. B. npm start -- --port ${port + 1}` : e);
@@ -68,7 +72,16 @@ server.listen(port, host, () => {
   console.log(`Leipzig-Spiel läuft auf http://${host === "0.0.0.0" ? "localhost" : host}:${port} (Datenstand ${daten.meta.datenstand}, DB ${dbPfad})`);
 });
 
-function beenden() {
+let gewarnt = 0;
+function beenden(signal) {
+  // Strg+C, während jemand spielt: erst warnen, ein zweites Strg+C (innerhalb von 10 s) beendet wirklich
+  const aktiv = server.aktive();
+  if (signal === "SIGINT" && aktiv.length && Date.now() - gewarnt > 10_000) {
+    gewarnt = Date.now();
+    const liste = aktiv.map((a) => `${a.name} (Runde ${a.code})`).join(", ");
+    console.log(`\n${zeit()}  Achtung, gerade spielen: ${liste}\n          Zum Beenden innerhalb von 10 s nochmal Strg+C drücken.`);
+    return;
+  }
   server.liveBeenden();
   server.close(() => {
     speicher.schliessen();
