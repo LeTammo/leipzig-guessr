@@ -5,11 +5,12 @@
  * Kacheln zusammen; fehlende werden nach und nach gezeichnet (die mittleren zuerst). Bis dahin stehen
  * Kacheln anderer Maßstäbe oder eine Übersicht der ganzen Karte als Platzhalter da.
  *
- * Kacheln werden auf der CPU fertig gezeichnet (willReadFrequently) und als fertiges Bild
- * (ImageBitmap) aufbewahrt. Wichtig für Handys: Chrome zeichnet eine Canvas auf der Grafikkarte sonst
- * erst später und gebündelt – die Zeitmessung hier sähe dann fast nichts, ließe viele Kacheln auf
- * einmal durch, und die Grafikkarte stünde danach für Hunderte Millisekunden still. So ist die
- * gemessene Zeit echt, und die Grafikkarte bekommt nur fertige Bilder zum Zusammensetzen.
+ * Jede Kachel ist eine eigene Canvas, die auf der CPU fertig gezeichnet wird (willReadFrequently).
+ * Wichtig für Handys: Chrome zeichnet eine Canvas auf der Grafikkarte sonst erst später und
+ * gebündelt – die Zeitmessung hier sähe dann fast nichts, ließe viele Kacheln auf einmal durch, und
+ * die Grafikkarte stünde danach für Hunderte Millisekunden still. So ist die gemessene Zeit echt.
+ * Bewusst ohne ImageBitmap und ohne wiederverwendete Zeichenflächen: auf manchen Android-Geräten
+ * zeigten sich damit Streifen mit fremdem Bildinhalt.
  *
  * Maßstab der Kacheln: in Ruhe genau der aktuelle (scharf), während einer Bewegung bleibt er,
  * bis die Ansicht um mehr als ~1,7× davon abweicht – dann gibt es Kacheln im neuen Maßstab.
@@ -37,14 +38,11 @@ export class Kacheln {
    * @param zeichnen (ctx, ansicht { s, cx, cy }, w, h) – zeichnet die Grundkarte auf eine Fläche von
    *   w × h CSS-Pixeln (ctx in Gerätepixeln, Pixeldichte wie bei setzeDichte)
    * @param hintergrund Farbe für Flächen ohne Karte
-   * @param fertig wird aufgerufen, wenn eine Kachel nachträglich fertig geworden ist (neu zeichnen)
    */
-  constructor(zeichnen, hintergrund, fertig) {
+  constructor(zeichnen, hintergrund) {
     this.zeichnen = zeichnen;
     this.hintergrund = hintergrund;
-    this.fertig = fertig;
     this.kacheln = new Map();  // Schlüssel → { bild, s, i, j, stand, zuletzt }
-    this.flaechen = [];        // Zeichenflächen (CPU) zum Wiederverwenden
     this.stand = 0;            // steigt, wenn sich das Aussehen ändert (Ebenen, Pixeldichte)
     this.bild = 0;             // laufende Bildnummer (für „zuletzt benutzt“)
     this.ks = 0;               // Maßstab der Kacheln, die gerade gebraucht werden
@@ -59,7 +57,6 @@ export class Kacheln {
   setzeDichte(dpr) {
     if (dpr === this.dpr) return;
     this.dpr = dpr;
-    this.flaechen = [];
     this.veralten();
   }
 
@@ -107,7 +104,6 @@ export class Kacheln {
         const kachel = this.kacheln.get(this.schluessel(ks, i, j));
         if (kachel) {
           kachel.zuletzt = bild;
-          if (sichtbar && !kachel.bild) sichtbarFehlt = true; // wird gerade fertig
           continue;
         }
         fehlend.push({ i, j, sichtbar, d: Math.hypot((i + 0.5) * T - v.cx, (j + 0.5) * T - v.cy) + (sichtbar ? 0 : 1e9) });
@@ -134,7 +130,6 @@ export class Kacheln {
     }
     const nochOffen = fehlend.length > gebaut;
     for (const f of fehlend.slice(gebaut)) if (f.sichtbar) sichtbarFehlt = true;
-    if (gebaut) sichtbarFehlt = true; // die eben gezeichneten werden erst gleich als Bild fertig
 
     // Neue Übersicht erst, wenn alle Kacheln da sind und Zeit ist
     let uebersichtOffen = uebersichtAlt && !!u;
@@ -147,7 +142,6 @@ export class Kacheln {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     const passend = [], andere = [];
     for (const kachel of this.kacheln.values()) {
-      if (!kachel.bild) continue;
       const t = KACHEL / kachel.s;
       if ((kachel.i + 1) * t < x0 || kachel.i * t > x1 || (kachel.j + 1) * t < y0 || kachel.j * t > y1) continue;
       if (kachel.s === ks && kachel.stand === this.stand) passend.push(kachel);
@@ -189,35 +183,13 @@ export class Kacheln {
     return `${this.stand}|${s}|${i}|${j}`;
   }
 
-  /**
-   * Zeichnet eine Kachel auf einer CPU-Zeichenfläche und macht daraus ein fertiges Bild. Das Bild
-   * kommt einen Augenblick später (createImageBitmap); bis dahin bleibt die Zeichenfläche belegt.
-   */
+  /** Zeichnet eine Kachel auf eine eigene CPU-Canvas; die Canvas ist die Kachel. */
   bauen(s, i, j) {
     const g = Math.round(KACHEL * this.dpr);
-    const flaeche = this.flaechen.pop() || cpuCanvas(g, g);
-    const { canvas, ctx } = flaeche;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const { canvas, ctx } = cpuCanvas(g, g);
     this.zeichnen(ctx, { s, cx: ((i + 0.5) * KACHEL) / s, cy: ((j + 0.5) * KACHEL) / s }, KACHEL, KACHEL);
-    const schluessel = this.schluessel(s, i, j);
-    const kachel = { bild: null, s, i, j, stand: this.stand, zuletzt: this.bild };
-    this.kacheln.set(schluessel, kachel);
-    const zurueck = () => {
-      if (canvas.width === g && this.flaechen.length < 6) this.flaechen.push(flaeche);
-    };
-    if (typeof createImageBitmap === "function") {
-      createImageBitmap(canvas).then((bitmap) => {
-        zurueck();
-        if (this.kacheln.get(schluessel) !== kachel) return bitmap.close();
-        kachel.bild = bitmap;
-        this.fertig?.();
-      }, () => {
-        kachel.bild = canvas; // Notlösung: die Zeichenfläche selbst behalten
-        this.fertig?.();
-      });
-    } else {
-      kachel.bild = canvas; // sehr alte Browser: die Zeichenfläche selbst ist die Kachel
-    }
+    const kachel = { bild: canvas, s, i, j, stand: this.stand, zuletzt: this.bild };
+    this.kacheln.set(this.schluessel(s, i, j), kachel);
     return kachel;
   }
 
@@ -238,7 +210,7 @@ export class Kacheln {
     for (const [schluessel, kachel] of liste) {
       if (this.kacheln.size <= this.max || kachel.zuletzt === this.bild) break;
       this.kacheln.delete(schluessel);
-      kachel.bild?.close?.(); // ImageBitmap: Speicher sofort frei
+      kachel.bild.width = 0; // Speicher sofort frei (sonst erst beim Aufräumen des Browsers)
     }
   }
 }

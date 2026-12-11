@@ -371,7 +371,7 @@ export class Karte {
   constructor(canvas, daten) {
     this.canvas = canvas;
     // Undurchsichtig: Das Bild wird jedes Mal ganz gefüllt, und der Browser muss nichts darunter mischen
-    this.ctx = canvas.getContext("2d", { alpha: false });
+    this.ctx = canvas.getContext("2d");
     this.daten = daten;
     this.markierung = null;
     this.tipp = null;
@@ -385,7 +385,7 @@ export class Karte {
     this.schild.className = "karten-schild";
     this.schild.hidden = true;
     document.body.append(this.schild);
-    this.kacheln = new Kacheln((ctx, v, w, h) => this.ebenenZeichnen(ctx, v, w, h), FARBEN.hintergrund, () => this.zeichnen());
+    this.kacheln = new Kacheln((ctx, v, w, h) => this.ebenenZeichnen(ctx, v, w, h), FARBEN.hintergrund);
     if (/[?&]debug\b/.test(location.search)) this.messungStarten();
     this.ebenenBauen();
     this.ereignisse();
@@ -990,7 +990,15 @@ export class Karte {
     el.style.cssText = "position:fixed;left:4px;top:4px;z-index:9999;padding:4px 6px;font:11px/1.35 ui-monospace,monospace;"
       + "background:rgba(0,0,0,.72);color:#fff;pointer-events:none;white-space:pre;border-radius:4px";
     document.body.append(el);
-    this.messung = { el, bilder: 0, summe: 0, max: 0, pause: 0, letztes: 0, gebaut: this.kacheln.statistik.gebaut, seit: performance.now() };
+    // Grafikchip – hilft bei Darstellungsfehlern, die nur auf bestimmten Geräten auftreten
+    let gpu = "";
+    try {
+      const gl = document.createElement("canvas").getContext("webgl");
+      const info = gl?.getExtension("WEBGL_debug_renderer_info");
+      gpu = gl?.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || "";
+      gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    } catch {}
+    this.messung = { gpu, el, bilder: 0, summe: 0, max: 0, pause: 0, letztes: 0, gebaut: this.kacheln.statistik.gebaut, seit: performance.now() };
   }
 
   messen(t0) {
@@ -1007,6 +1015,7 @@ export class Karte {
       `Bild Ø ${(m.summe / m.bilder).toFixed(1)} ms · max ${m.max.toFixed(1)} ms`,
       `Kachel Ø ${st.kachelZeit.toFixed(1)} ms · neu ${((st.gebaut - m.gebaut) / sek).toFixed(0)}/s · ${st.anzahl} im Speicher`,
       `Maßstab ${this.ansicht.s.toFixed(3)} · dpr ${this.dpr} · ${this.w}×${this.h}`,
+      ...(m.gpu ? [m.gpu] : []),
     ].join("\n");
     Object.assign(m, { bilder: 0, summe: 0, max: 0, pause: 0, gebaut: st.gebaut, seit: jetzt });
   }
