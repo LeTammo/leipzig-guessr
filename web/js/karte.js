@@ -991,8 +991,8 @@ export class Karte {
       ctx.textBaseline = "middle";
       ctx.fillText(a.kuerzel, x, y + 0.5);
       if (mitNamen && a.name) {
-        // Kurze Linie: Entfernung neben dem Namen („Dora · 620 m“, „Dora · Treffer“)
-        const zusatz = a.richtig ? "Treffer" : imKasten.has(a) ? "" : a.entfernung;
+        // Kurze Linie: Entfernung neben dem Namen („Dora · 620 m“, „Dora · Volltreffer“)
+        const zusatz = a.richtig ? "Volltreffer" : imKasten.has(a) ? "" : a.entfernung;
         const text = zusatz ? `${a.name} · ${zusatz}` : a.name;
         ctx.font = `600 13px ${SCHRIFT}`;
         ctx.textAlign = "left";

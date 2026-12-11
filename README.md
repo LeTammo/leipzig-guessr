@@ -29,8 +29,11 @@ Mitspieler: Runden und Antworten bleiben dann im Browser.
 `server/` ist ein kleiner Node-Server ohne Abhängigkeiten (`node:http`, `node:sqlite`). Er liefert
 `web/` aus und stellt die API bereit (Übersicht in `server/app.mjs`).
 
-- **Spieler**: Beim ersten Besuch wählt man einen Namen. Erkannt wird man an einem geheimen Token im
-  Cookie (HttpOnly). Es gibt kein Konto, auf einem anderen Gerät oder Browser ist man ein neuer Spieler.
+- **Spieler**: Beim ersten Besuch wählt man einen Namen; Namen sind eindeutig (ohne Groß/Klein).
+  Gibt man auf einem anderen Gerät denselben Namen ein, spielt man dort als derselbe Spieler weiter
+  (nach einer Rückfrage „Bist du das wirklich?“ mit der Zahl der gespielten Runden). Über „ändern“
+  wechselt man ohne Rückfrage. Kennwörter gibt es bewusst nicht – gedacht für einen kleinen Kreis.
+  Das Gerät wird an einem Token im Cookie (HttpOnly) wiedererkannt, je Gerät eine Sitzung.
 - **Runden**: Beim ersten Öffnen legt der Server die Fragen einer Runde fest und speichert sie mit stabilen
   Schlüsseln (Name bzw. Art und Nummer, siehe `frageSchluessel` in `web/js/spiel.js`). Wird
   `build_data.py` neu ausgeführt, bleiben laufende Runden deshalb gleich.

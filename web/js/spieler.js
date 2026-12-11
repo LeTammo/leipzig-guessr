@@ -93,3 +93,8 @@ export function satz(namen, art) {
   const [eins, mehrere] = SAETZE[art];
   return `${namensliste(namen)} ${namen.length === 1 ? eins : mehrere}`;
 }
+
+/** Vergleichsform eines Namens: „Felix“, „felix“ und „FELIX“ sind derselbe Name. */
+export function nameSchluessel(name) {
+  return nameBereinigen(name)?.toLocaleLowerCase("de-DE") ?? "";
+}

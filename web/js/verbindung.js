@@ -3,7 +3,8 @@
  * `python3 -m http.server`), ein lokaler Ersatz im Browser. Beide bieten dasselbe:
  *
  *   ich                      { id, name } oder null (Server: noch kein Name gewählt)
- *   nameSetzen(name)         → ich
+ *   nameSetzen(name, uebernehmen) → ich   (Fehler 409 mit `daten.vorhanden`: Name gibt es schon –
+ *                            mit uebernehmen = true spielt man als dieser Spieler weiter)
  *   rundeOeffnen(info, daten) → { fragen: [Frage | null], stand }   (null: Frage gibt es nicht mehr)
  *   abgeben(code, antwort)   → { antwort, stand } oder null (wird nachgereicht)
  *   abonnieren(code, beiStand, beiVerbindung, { zuschauen }) → Funktion zum Abmelden
@@ -82,12 +83,14 @@ class ServerVerbindung {
       body: daten ? JSON.stringify(daten) : undefined,
     });
     const antwort = await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new Error(antwort.fehler || `Fehler ${r.status}`), { status: r.status });
+    if (!r.ok) throw Object.assign(new Error(antwort.fehler || `Fehler ${r.status}`), { status: r.status, daten: antwort });
     return antwort;
   }
 
-  async nameSetzen(name) {
-    const { ich } = await this.anfrage("PUT", "api/ich", { name });
+  async nameSetzen(name, uebernehmen = false) {
+    // Noch ausstehende Antworten gehören dem bisherigen Spieler – vor einem Wechsel abschicken
+    if (uebernehmen) await this.nachreichen();
+    const { ich } = await this.anfrage("PUT", "api/ich", { name, uebernehmen });
     this.ich = ich;
     this.nachreichen();
     return ich;

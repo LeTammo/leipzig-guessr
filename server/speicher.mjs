@@ -1,7 +1,9 @@
 /*
  * Datenbank (SQLite über node:sqlite, ohne Abhängigkeiten).
  *
- * spieler     – wer spielt: öffentliche ID, Hash des geheimen Tokens (Cookie), Name
+ * spieler     – wer spielt: öffentliche ID, Name (eindeutig, ohne Groß/Klein)
+ * sitzungen   – Geräte: Hash des Tokens im Cookie → Spieler. Mit demselben Namen spielt man auf
+ *               mehreren Geräten als derselbe Spieler.
  * runden      – jede Runde mit den stabilen Schlüsseln ihrer Fragen, festgelegt beim ersten Öffnen
  * teilnahmen  – wer welche Runde wann begonnen hat
  * antworten   – je Spieler und Frage genau eine Antwort; die erste zählt
@@ -9,15 +11,25 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import { nameSchluessel } from "../web/js/spieler.js";
+
+const VERSION = 2; // PRAGMA user_version
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS spieler (
   id TEXT PRIMARY KEY,
-  token_hash TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL,
+  name_schluessel TEXT NOT NULL UNIQUE,
   erstellt INTEGER NOT NULL,
   gesehen INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS sitzungen (
+  token_hash TEXT PRIMARY KEY,
+  spieler TEXT NOT NULL REFERENCES spieler(id),
+  erstellt INTEGER NOT NULL,
+  gesehen INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sitzungen_je_spieler ON sitzungen(spieler);
 CREATE TABLE IF NOT EXISTS runden (
   code TEXT PRIMARY KEY,
   fragen TEXT NOT NULL,
@@ -52,14 +64,22 @@ export class Speicher {
   constructor(pfad) {
     if (pfad !== ":memory:") mkdirSync(dirname(pfad), { recursive: true });
     this.db = new DatabaseSync(pfad);
-    this.db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;");
+    this.db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 3000;");
+    this.migrieren();
+    this.db.exec("PRAGMA foreign_keys = ON;");
     this.db.exec(SCHEMA);
+    this.db.exec(`PRAGMA user_version = ${VERSION};`);
     const q = (sql) => this.db.prepare(sql);
     this.sql = {
-      spielerMitToken: q("SELECT id, name FROM spieler WHERE token_hash = ?"),
-      spielerNeu: q("INSERT INTO spieler (id, token_hash, name, erstellt, gesehen) VALUES (?, ?, ?, ?, ?)"),
-      spielerName: q("UPDATE spieler SET name = ? WHERE id = ?"),
+      spielerMitToken: q("SELECT s.id, s.name FROM sitzungen z JOIN spieler s ON s.id = z.spieler WHERE z.token_hash = ?"),
+      spielerMitName: q("SELECT id, name FROM spieler WHERE name_schluessel = ?"),
+      spielerNeu: q("INSERT INTO spieler (id, name, name_schluessel, erstellt, gesehen) VALUES (?, ?, ?, ?, ?)"),
+      spielerName: q("UPDATE spieler SET name = ?, name_schluessel = ? WHERE id = ?"),
       spielerGesehen: q("UPDATE spieler SET gesehen = ? WHERE id = ?"),
+      sitzungNeu: q("INSERT INTO sitzungen (token_hash, spieler, erstellt, gesehen) VALUES (?, ?, ?, ?)"),
+      sitzungGesehen: q("UPDATE sitzungen SET gesehen = ? WHERE token_hash = ?"),
+      sitzungEnde: q("DELETE FROM sitzungen WHERE token_hash = ?"),
+
       runde: q("SELECT code, fragen, datenstand FROM runden WHERE code = ?"),
       rundeNeu: q("INSERT OR IGNORE INTO runden (code, fragen, datenstand, erstellt) VALUES (?, ?, ?, ?)"),
       teilnahmeNeu: q("INSERT OR IGNORE INTO teilnahmen (runde, spieler, beitritt) VALUES (?, ?, ?)"),
@@ -80,23 +100,100 @@ export class Speicher {
                       FROM teilnahmen t JOIN runden r ON r.code = t.runde
                       WHERE t.spieler = ? ORDER BY t.beitritt DESC LIMIT ?`),
       rundenVon: q("SELECT runde FROM teilnahmen WHERE spieler = ?"),
+      gespielt: q(`SELECT COUNT(DISTINCT runde) AS runden, MAX(zeit) AS zuletzt FROM antworten WHERE spieler = ?`),
     };
   }
 
-  spielerMitToken(hash) {
-    return this.sql.spielerMitToken.get(hash) || null;
+  /**
+   * Bis Version 1 gehörte zu jedem Spieler genau ein Token und Namen durften doppelt vorkommen.
+   * Jetzt: Sitzungen in eigener Tabelle, Namen eindeutig (doppelte bekommen „(2)“ angehängt).
+   */
+  migrieren() {
+    const version = this.db.prepare("PRAGMA user_version").get().user_version;
+    const spalten = this.db.prepare("PRAGMA table_info(spieler)").all().map((c) => c.name);
+    if (version >= 2 || !spalten.includes("token_hash")) return;
+    const alt = this.db.prepare("SELECT id, token_hash, name, erstellt, gesehen FROM spieler ORDER BY erstellt").all();
+    this.db.exec("PRAGMA foreign_keys = OFF; BEGIN;");
+    try {
+      // Neue Tabelle anlegen, umkopieren, alte löschen, neue umbenennen (so bleiben die Verweise
+      // aus teilnahmen auf „spieler“ gültig – ein RENAME der alten Tabelle würde sie mitziehen).
+      this.db.exec(`CREATE TABLE spieler_neu (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, name_schluessel TEXT NOT NULL UNIQUE,
+        erstellt INTEGER NOT NULL, gesehen INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS sitzungen (
+        token_hash TEXT PRIMARY KEY, spieler TEXT NOT NULL REFERENCES spieler(id),
+        erstellt INTEGER NOT NULL, gesehen INTEGER NOT NULL);`);
+      const neu = this.db.prepare("INSERT INTO spieler_neu (id, name, name_schluessel, erstellt, gesehen) VALUES (?, ?, ?, ?, ?)");
+      const sitzung = this.db.prepare("INSERT INTO sitzungen (token_hash, spieler, erstellt, gesehen) VALUES (?, ?, ?, ?)");
+      const vergeben = new Set();
+      for (const s of alt) {
+        let name = s.name;
+        for (let n = 2; vergeben.has(nameSchluessel(name)); n++) name = `${s.name.slice(0, 19)} (${n})`;
+        vergeben.add(nameSchluessel(name));
+        neu.run(s.id, name, nameSchluessel(name), s.erstellt, s.gesehen);
+        sitzung.run(s.token_hash, s.id, s.erstellt, s.gesehen);
+      }
+      this.db.exec("DROP TABLE spieler; ALTER TABLE spieler_neu RENAME TO spieler; COMMIT;");
+    } catch (e) {
+      this.db.exec("ROLLBACK;");
+      throw e;
+    } finally {
+      this.db.exec("PRAGMA foreign_keys = ON;");
+    }
   }
+
+  /** → { id, name } der Sitzung oder null */
+  spielerMitToken(hash) {
+    const s = this.sql.spielerMitToken.get(hash);
+    return s ? { id: s.id, name: s.name } : null;
+  }
+  /** → { id, name } oder null */
+  spielerMitName(name) {
+    return this.sql.spielerMitName.get(nameSchluessel(name)) || null;
+  }
+  /** Legt einen Spieler samt erster Sitzung an. → false, wenn der Name schon vergeben ist. */
   spielerAnlegen(id, hash, name) {
     const jetzt = Date.now();
-    this.sql.spielerNeu.run(id, hash, name, jetzt, jetzt);
+    try {
+      this.db.exec("BEGIN");
+      this.sql.spielerNeu.run(id, name, nameSchluessel(name), jetzt, jetzt);
+      this.sql.sitzungNeu.run(hash, id, jetzt, jetzt);
+      this.db.exec("COMMIT");
+      return true;
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      if (/UNIQUE/.test(e.message)) return false;
+      throw e;
+    }
   }
+  /** → false, wenn der Name schon jemand anderem gehört. */
   spielerUmbenennen(id, name) {
-    this.sql.spielerName.run(name, id);
+    try {
+      this.sql.spielerName.run(name, nameSchluessel(name), id);
+      return true;
+    } catch (e) {
+      if (/UNIQUE/.test(e.message)) return false;
+      throw e;
+    }
   }
-  spielerGesehen(id) {
-    this.sql.spielerGesehen.run(Date.now(), id);
+  sitzungAnlegen(hash, spieler) {
+    const jetzt = Date.now();
+    this.sql.sitzungNeu.run(hash, spieler, jetzt, jetzt);
+  }
+  sitzungBeenden(hash) {
+    this.sql.sitzungEnde.run(hash);
+  }
+  gesehen(id, hash) {
+    const jetzt = Date.now();
+    this.sql.spielerGesehen.run(jetzt, id);
+    this.sql.sitzungGesehen.run(jetzt, hash);
   }
   /** Codes aller Runden, an denen der Spieler teilnimmt. */
+  /** → { runden, zuletzt }: in wie vielen Runden der Spieler schon geantwortet hat, und wann zuletzt */
+  gespielt(id) {
+    const g = this.sql.gespielt.get(id);
+    return { runden: g.runden, zuletzt: g.zuletzt ?? null };
+  }
   rundenVon(id) {
     return this.sql.rundenVon.all(id).map((r) => r.runde);
   }

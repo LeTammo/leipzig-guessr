@@ -1,6 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Speicher } from "../server/speicher.mjs";
@@ -36,8 +37,8 @@ after(() => {
   rmSync(verzeichnis, { recursive: true, force: true });
 });
 
-/** Ein Spieler mit eigenem Cookie. */
-async function spieler(name) {
+/** Ein Gerät mit eigenem Cookie (noch ohne Spieler). */
+function geraet() {
   let cookie = "";
   const anfrage = async (methode, pfad, daten) => {
     const r = await fetch(basis + pfad, {
@@ -49,8 +50,14 @@ async function spieler(name) {
     if (neu) cookie = neu.split(";")[0];
     return { status: r.status, daten: await r.json().catch(() => null) };
   };
-  const { daten } = await anfrage("PUT", "api/ich", { name });
-  return { id: daten.ich.id, anfrage, cookie: () => cookie };
+  return { anfrage, cookie: () => cookie };
+}
+
+/** Ein neuer Spieler auf eigenem Gerät. */
+async function spieler(name) {
+  const g = geraet();
+  const { daten } = await g.anfrage("PUT", "api/ich", { name });
+  return { ...g, id: daten.ich.id };
 }
 
 const ort = (schluessel) => testDaten().orte.find((o) => `ort:${o.id}` === schluessel);
@@ -266,4 +273,76 @@ test("Meine Runden und statische Dateien", async () => {
   for (const pfad of ["../package.json", "%2e%2e/package.json", "..%2fpackage.json", "js/../../package.json"]) {
     assert.equal((await fetch(basis + pfad)).status, 404, pfad);
   }
+});
+
+test("Mit demselben Namen auf einem zweiten Gerät weiterspielen", async () => {
+  const laptop = await spieler("Hanna");
+  const code = "tag-2026-12-05";
+  const { daten } = await laptop.anfrage("POST", `api/runden/${code}`);
+  const ziel = ort(daten.fragen[0]);
+  await laptop.anfrage("POST", `api/runden/${code}/antworten`, { nr: 0, x: ziel.x, y: ziel.y, massstab: 0.5 });
+
+  // Handy, erster Besuch: der Name ist vergeben → Rückfrage mit dem, was Hanna schon gespielt hat
+  const handy = geraet();
+  const frage = await handy.anfrage("PUT", "api/ich", { name: "hanna" });
+  assert.equal(frage.status, 409);
+  assert.equal(frage.daten.vorhanden.name, "Hanna");
+  assert.equal(frage.daten.vorhanden.runden, 1);
+  assert.ok(frage.daten.vorhanden.zuletzt > 0);
+  assert.equal(handy.cookie(), "", "ohne Bestätigung keine Sitzung");
+
+  // „Ja, das bin ich“ → derselbe Spieler, derselbe Stand
+  const ja = await handy.anfrage("PUT", "api/ich", { name: "hanna", uebernehmen: true });
+  assert.equal(ja.daten.ich.id, laptop.id);
+  assert.equal(ja.daten.ich.name, "Hanna");
+  const stand = (await handy.anfrage("POST", `api/runden/${code}`)).daten.stand;
+  assert.equal(stand.antworten.filter((a) => a.spieler === laptop.id).length, 1);
+  await handy.anfrage("POST", `api/runden/${code}/antworten`, { nr: 1, x: 0, y: 0, massstab: 0.5 });
+
+  // Beide Geräte bleiben angemeldet und sehen dasselbe
+  const amLaptop = (await laptop.anfrage("GET", `api/runden/${code}/stand`)).daten;
+  assert.equal(amLaptop.spieler.find((s) => s.id === laptop.id).beantwortet, 2);
+  assert.equal((await laptop.anfrage("GET", "api/ich")).daten.ich.id, laptop.id);
+});
+
+test("Namen sind eindeutig; Umbenennen und Spieler wechseln", async () => {
+  const ida = await spieler("Ida");
+  const jan = await spieler("Jan");
+  // Groß-/Kleinschreibung der eigenen Namens ändern ist Umbenennen
+  assert.equal((await ida.anfrage("PUT", "api/ich", { name: "IDA" })).daten.ich.id, ida.id);
+  // Neuer, freier Name: Umbenennen
+  assert.equal((await jan.anfrage("PUT", "api/ich", { name: "Jan K" })).daten.ich.id, jan.id);
+  // Name von jemand anderem: Rückfrage, mit uebernehmen der Wechsel
+  assert.equal((await jan.anfrage("PUT", "api/ich", { name: "ida" })).status, 409);
+  const wechsel = await jan.anfrage("PUT", "api/ich", { name: "ida", uebernehmen: true });
+  assert.equal(wechsel.daten.ich.id, ida.id);
+  assert.equal((await jan.anfrage("GET", "api/ich")).daten.ich.id, ida.id);
+  // Jan gibt es weiterhin, sein Name ist nicht frei
+  assert.equal((await geraet().anfrage("PUT", "api/ich", { name: "jan k" })).status, 409);
+});
+
+test("Alte Datenbank (ein Token je Spieler, doppelte Namen) wird übernommen", () => {
+  const pfad = join(verzeichnis, "alt.db");
+  const alt = new DatabaseSync(pfad);
+  alt.exec(`CREATE TABLE spieler (id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+              erstellt INTEGER NOT NULL, gesehen INTEGER NOT NULL);
+            CREATE TABLE runden (code TEXT PRIMARY KEY, fragen TEXT NOT NULL, datenstand TEXT, erstellt INTEGER NOT NULL);
+            CREATE TABLE teilnahmen (runde TEXT NOT NULL REFERENCES runden(code), spieler TEXT NOT NULL REFERENCES spieler(id),
+              beitritt INTEGER NOT NULL, PRIMARY KEY (runde, spieler));
+            INSERT INTO spieler VALUES ('a', 'ha', 'Max', 1, 1), ('b', 'hb', 'max', 2, 2), ('c', 'hc', 'Lea', 3, 3);
+            INSERT INTO runden VALUES ('tag-2026-12-01', '[]', NULL, 1);
+            INSERT INTO teilnahmen VALUES ('tag-2026-12-01', 'b', 5);`);
+  alt.close();
+
+  const s = new Speicher(pfad);
+  assert.deepEqual(s.spielerMitToken("ha"), { id: "a", name: "Max" });
+  assert.deepEqual(s.spielerMitToken("hb"), { id: "b", name: "max (2)" });
+  assert.equal(s.spielerMitName("LEA").id, "c");
+  assert.deepEqual(s.teilnehmer("tag-2026-12-01").map((t) => t.name), ["max (2)"]);
+  assert.equal(s.db.prepare("PRAGMA foreign_key_check").all().length, 0);
+  s.schliessen();
+  // Zweites Öffnen: nichts mehr zu tun
+  const nochmal = new Speicher(pfad);
+  assert.equal(nochmal.spielerMitName("max (2)").id, "b");
+  nochmal.schliessen();
 });

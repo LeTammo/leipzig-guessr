@@ -237,18 +237,47 @@ let nameErledigt = null;
 /** Fragt nach dem Namen. Beim ersten Mal lässt sich der Dialog nicht abbrechen. → Promise, sobald erledigt. */
 function nameFragen(erstesMal = false) {
   const d = $("name-dialog");
-  $("name-titel").textContent = erstesMal ? "Wie willst du heißen?" : "Namen ändern";
-  $("name-ok").textContent = erstesMal ? "Los geht’s" : "Speichern";
-  $("name-abbrechen").hidden = erstesMal;
-  $("name-feld").value = erstesMal ? "" : verbindung.ich?.name || "";
-  $("name-fehler").hidden = true;
   d.dataset.pflicht = erstesMal ? "1" : "";
+  $("name-feld").value = erstesMal ? "" : verbindung.ich?.name || "";
+  nameSchritt("eingabe");
   d.showModal();
   $("name-feld").focus();
   $("name-feld").select();
   return new Promise((fertig) => {
     nameErledigt = fertig;
   });
+}
+
+/**
+ * Der Dialog hat zwei Schritte: Name eingeben, und – falls es den Namen schon gibt – die Rückfrage,
+ * ob man das selbst ist (dann spielt man auf diesem Gerät als dieser Spieler weiter).
+ */
+function nameSchritt(schritt, vorhanden = null) {
+  const d = $("name-dialog");
+  const erstesMal = !!d.dataset.pflicht;
+  d.dataset.schritt = schritt;
+  d.dataset.vorhanden = vorhanden?.name || "";
+  $("name-fehler").hidden = true;
+  $("name-feld").hidden = schritt !== "eingabe";
+  if (schritt === "eingabe") {
+    $("name-titel").textContent = erstesMal ? "Wie willst du heißen?" : "Name oder Spieler wechseln";
+    $("name-text").textContent = erstesMal
+      ? "Du hast schon auf einem anderen Gerät gespielt? Dann gib denselben Namen ein und spiel dort weiter, wo du aufgehört hast."
+      : "Ein neuer Name benennt dich um. Gibst du den Namen von jemandem ein, der schon spielt, spielst du auf diesem Gerät als diese Person weiter.";
+    $("name-ok").textContent = erstesMal ? "Los geht’s" : "Speichern";
+    $("name-abbrechen").textContent = "Abbrechen";
+    $("name-abbrechen").hidden = erstesMal;
+  } else {
+    const { name, runden, zuletzt } = vorhanden;
+    $("name-titel").textContent = `Bist du das, ${name}?`;
+    $("name-text").textContent = (runden
+      ? `${name} hat schon ${runden === 1 ? "eine Runde" : `${runden} Runden`} gespielt, zuletzt ${wannText(zuletzt)}.`
+      : `${name} ist schon angemeldet, hat aber noch keine Runde gespielt.`)
+      + ` Wenn du das bist, spielst du hier einfach weiter.`;
+    $("name-ok").textContent = "Ja, das bin ich";
+    $("name-abbrechen").textContent = "Anderer Name";
+    $("name-abbrechen").hidden = false;
+  }
 }
 function nameDialogSchliessen() {
   $("name-dialog").close();
@@ -261,15 +290,24 @@ $("name-form").addEventListener("submit", async (ev) => {
     $("name-fehler").textContent = text;
     $("name-fehler").hidden = !text;
   };
-  const name = nameBereinigen($("name-feld").value);
+  const d = $("name-dialog");
+  const rueckfrage = d.dataset.schritt === "rueckfrage";
+  const name = rueckfrage ? d.dataset.vorhanden : nameBereinigen($("name-feld").value);
+  // Rückfrage nur beim ersten Besuch; wer schon spielt und einen vorhandenen Namen eingibt, wechselt direkt
+  const uebernehmen = rueckfrage || !d.dataset.pflicht;
   if (!name) return fehler("Bitte gib einen Namen mit 1 bis 24 Zeichen ein.");
+  const vorher = verbindung.ich?.id;
   $("name-ok").disabled = true;
   try {
-    await verbindung.nameSetzen(name);
+    const ich = await verbindung.nameSetzen(name, uebernehmen);
     fehler("");
+    // Spieler gewechselt, während schon etwas angezeigt wird: alles für den neuen Spieler neu laden
+    // (welche Runde, welche Antworten) – der gemerkte Stand der Ansicht stellt die Runde wieder her.
+    if (vorher && ich.id !== vorher) return location.reload();
     ichZeigen();
     nameDialogSchliessen();
   } catch (e) {
+    if (e.status === 409 && e.daten?.vorhanden) return nameSchritt("rueckfrage", e.daten.vorhanden);
     fehler(e.status ? e.message : "Keine Verbindung zum Server. Bitte nochmal versuchen.");
   } finally {
     $("name-ok").disabled = false;
@@ -279,8 +317,22 @@ $("name-dialog").addEventListener("cancel", (ev) => {
   if ($("name-dialog").dataset.pflicht) ev.preventDefault();
   else nameErledigt?.();
 });
-$("name-abbrechen").addEventListener("click", nameDialogSchliessen);
+$("name-abbrechen").addEventListener("click", () => {
+  if ($("name-dialog").dataset.schritt !== "rueckfrage") return nameDialogSchliessen();
+  nameSchritt("eingabe");
+  $("name-feld").focus();
+  $("name-feld").select();
+});
 $("name-aendern").addEventListener("click", () => nameFragen(false));
+
+/** „heute“, „gestern“, „am 3. Dezember“ */
+function wannText(zeit) {
+  const tage = (t) => Math.floor((t - new Date(t).getTimezoneOffset() * 60000) / 86400000);
+  const d = tage(Date.now()) - tage(zeit);
+  if (d <= 0) return "heute";
+  if (d === 1) return "gestern";
+  return `am ${new Date(zeit).toLocaleDateString("de-DE", { day: "numeric", month: "long" })}`;
+}
 
 function ichZeigen() {
   const mitName = verbindung?.modus === "server" && !!verbindung.ich;
@@ -649,7 +701,7 @@ function neuigkeitenMelden(alt, neu) {
     if (i < 0) continue;
     toast(liste.length > 1 ? `${s.anzeige} hat ${liste.length}-mal geguesst` : `${s.anzeige} hat geguesst`, {
       farbe: s.farbe,
-      unter: `Frage ${i + 1}: ${a.punkte === PUNKTE.max ? "Treffer" : `${formatEntfernung(a.abstand)} daneben`} · ${a.punkte} Punkte`,
+      unter: `Frage ${i + 1}: ${a.punkte === PUNKTE.max ? "Volltreffer" : `${formatEntfernung(a.abstand)} daneben`} · ${a.punkte} Punkte`,
       beiKlick: () => frageInAuswertung(i),
     });
   }
@@ -763,7 +815,7 @@ function chipsFuellen(ziel, i) {
   const kinder = gezeigt.map((a) => {
     const platz = 1 + alle.filter((b) => b.punkte > a.punkte).length;
     const chip = element("span", `chip${a.s.ich ? " ich" : ""}${versteckt.has(a.s.id) ? " versteckt" : ""}`);
-    chip.title = `${platz}. ${a.s.anzeige}: ${a.punkte === PUNKTE.max ? "Treffer" : `${formatEntfernung(a.abstand)} daneben`}`;
+    chip.title = `${platz}. ${a.s.anzeige}: ${a.punkte === PUNKTE.max ? "Volltreffer" : `${formatEntfernung(a.abstand)} daneben`}`;
     chip.append(farbzeichen(a.s), element("span", "name", a.s.ich ? "Du" : a.s.anzeige), element("b", "", a.punkte));
     return chip;
   });
@@ -817,7 +869,7 @@ function rueckmeldungZeigen(e, i) {
   box.classList.remove("richtig", "teil", "falsch");
   box.classList.add(art);
   $("rm-titel").textContent =
-    art === "richtig" ? "Treffer"
+    art === "richtig" ? "Volltreffer"
       : art === "teil" && e.punkte >= 40 ? `Knapp vorbei, ${e.entfernungText} daneben`
         : `${e.entfernungText} daneben`;
   $("rm-punkte").textContent = `+${e.punkte}`;
@@ -1048,9 +1100,10 @@ function ranglisteFuellen(liste) {
     const li = element("li", `${s.ich ? "ich" : ""}${versteckt.has(s.id) ? " versteckt" : ""}`);
     li.dataset.schluessel = s.id;
     const zeile = element(s.ich ? "div" : "button", "zeile");
-    const name = element("span", "name", s.anzeige);
+    // „Anna (Du)“ – ohne Server heißt man ohnehin „Du“
+    const name = element("span", "name", s.ich && s.anzeige !== "Du" ? `${s.anzeige} (Du)` : s.anzeige);
     const fortschritt = `${s.beantwortet} von ${runde.length} Fragen`;
-    const unter = s.ich ? "Du" : {
+    const unter = s.ich ? "" : {
       denkt: `denkt gerade nach · ${fortschritt}`,
       schaut: "schaut sich die Auswertung an",
       geschlossen: `hat das Spiel geschlossen · ${fortschritt}`,
@@ -1098,7 +1151,7 @@ function endeListeFuellen() {
     knopf.type = "button";
     const was = element("span", "was", e.frage.name);
     const alle = antwortenZu(i);
-    let unter = e.richtig ? e.frage.art : `${e.frage.art}, ${e.entfernungText} daneben`;
+    let unter = e.richtig ? "Volltreffer" : `${e.entfernungText} daneben`;
     if (alle.length > 1) unter += ` · Platz ${1 + alle.filter((a) => a.punkte > e.punkte).length} von ${alle.length}`;
     was.append(element("small", "", unter));
     knopf.append(element("span", "nr", i + 1), was, element("span", "pkt", e.punkte));
@@ -1124,7 +1177,7 @@ function vergleichListe(alle) {
     li.append(
       farbzeichen(a.s),
       element("span", "name", a.s.ich ? "Du" : a.s.anzeige),
-      element("span", "weg", a.punkte === PUNKTE.max ? "Treffer" : formatEntfernung(a.abstand)),
+      element("span", "weg", a.punkte === PUNKTE.max ? "Volltreffer" : formatEntfernung(a.abstand)),
       element("span", "pkt", a.punkte),
     );
     ul.append(li);
@@ -1144,7 +1197,7 @@ function kartenAnsicht(i, zoomen = true) {
   const e = i === null ? null : ergebnisse[i];
   $("detail-titel").textContent = e ? `${i + 1}. ${e.frage.name}` : "Alle Fragen";
   $("detail-unter").textContent = !e ? `${zahl(punkte)} von ${zahl(runde.length * PUNKTE.max)} Punkten`
-    : e.richtig ? e.frage.art : `${e.frage.art}, ${e.entfernungText} daneben`;
+    : e.richtig ? "Volltreffer" : `${e.entfernungText} daneben`;
   $("detail-punkte").textContent = e ? e.punkte : "";
   $("detail-punkte").className = `detail-punkte ${!e ? "" : e.richtig ? "ok" : e.punkte > 0 ? "teil" : "nein"}`;
   if (e) chipsFuellen($("detail-andere"), i);
@@ -1177,7 +1230,7 @@ function teilText() {
   const kopf = rundeInfo.tag ? `Leipzig-Spiel · Tagesrunde vom ${tagText(rundeInfo.tag)}` : "Leipzig-Spiel";
   const zeilen = ergebnisse.map((e, i) => {
     const farbe = e.richtig ? "🟩" : e.punkte > 0 ? "🟨" : "🟥";
-    return `${farbe} ${i + 1}. ${e.richtig ? "Treffer" : e.entfernungText} · ${e.punkte}`;
+    return `${farbe} ${i + 1}. ${e.richtig ? "Volltreffer" : e.entfernungText} · ${e.punkte} ${e.punkte === 1 ? "Punkt" : "Punkte"}`;
   });
   const liste = platzierung();
   const platz = liste.length > 1 ? ` · Platz ${liste.find((s) => s.ich).platz} von ${liste.length}` : "";

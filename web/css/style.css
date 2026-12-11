@@ -537,6 +537,7 @@ dialog ul { padding-left: 18px; font-size: 14px; }
   font-weight: 500;
   background: var(--weiss);
 }
+.name-text { margin: 0 0 12px; color: var(--grau); font-size: 14px; line-height: 1.4; max-width: 36ch; }
 .name-fehler { margin: 6px 0 0; color: var(--falsch); font-size: 14px; }
 .dialog-knoepfe { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 

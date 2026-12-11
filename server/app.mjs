@@ -1,13 +1,18 @@
 /*
  * HTTP-Server: liefert die Seite aus web/ aus und stellt die Mehrspieler-API bereit.
  *
- * Wer spielt, erkennt der Server an einem geheimen Token im Cookie (HttpOnly). Runden werden beim
+ * Wer spielt, erkennt der Server an einem Token im Cookie (HttpOnly), je Gerät eine Sitzung. Namen
+ * sind eindeutig; wer auf einem anderen Gerät denselben Namen eingibt, spielt als derselbe Spieler
+ * weiter. Ein Kennwort gibt es bewusst nicht (gespielt wird im kleinen Kreis); nur die Rückfrage
+ * beim ersten Besuch („Hat schon 12 Runden gespielt. Bist du das?“, `uebernehmen`) schützt davor,
+ * aus Versehen jemand anderes zu werden. Runden werden beim
  * ersten Öffnen festgelegt (stabile Fragenschlüssel), Antworten wertet der Server mit derselben
  * Logik aus wie der Browser (web/js/spiel.js) – die Punkte in der Rangliste kommen also vom Server.
  * Antworten anderer sieht man nur für Fragen, die man selbst schon beantwortet hat.
  *
  *   GET  /api/ich                         → { ich: { id, name } | null }
- *   PUT  /api/ich              { name }   → { ich }              (anlegen oder umbenennen)
+ *   PUT  /api/ich   { name, uebernehmen? } → { ich }             (anlegen, umbenennen oder als
+ *                                           vorhandener Spieler weiterspielen, siehe unten)
  *   GET  /api/meine-runden                → { runden: [...] }
  *   POST /api/runden/:code                → { code, fragen: [Schlüssel | null], stand }   (beitreten)
  *   GET  /api/runden/:code/stand          → stand
@@ -114,9 +119,23 @@ export function spielServer({ daten, speicher, web, vertraueProxy = false, gnade
   const anwesend = (code, id) => verbindungen.has(`${code} ${id}`) || gehtGerade.has(`${code} ${id}`);
 
   // ------------------------------------------------------------ Spieler
+  /** → { id, name, hash } der Sitzung oder null */
   function spielerVon(req) {
     const token = cookies(req)[COOKIE];
-    return token ? speicher.spielerMitToken(hash(token)) : null;
+    if (!token) return null;
+    const h = hash(token);
+    const s = speicher.spielerMitToken(h);
+    return s && { ...s, hash: h };
+  }
+  /** Neue Sitzung für dieses Gerät: Token ins Cookie, Hash in die Datenbank. → Hash */
+  function sitzungStarten(req, res) {
+    const token = randomBytes(32).toString("base64url");
+    res.setHeader("Set-Cookie", `${COOKIE}=${token}; Path=/; Max-Age=${COOKIE_DAUER}; HttpOnly; SameSite=Lax${sicher(req) ? "; Secure" : ""}`);
+    return hash(token);
+  }
+  /** Allen offenen Runden des Spielers den neuen Stand schicken (z. B. nach Umbenennen). */
+  function rundenMelden(id) {
+    for (const code of speicher.rundenVon(id)) if (abos.has(code)) melden(code);
   }
   function brauchtSpieler(req) {
     const s = spielerVon(req);
@@ -247,23 +266,41 @@ export function spielServer({ daten, speicher, web, vertraueProxy = false, gnade
     if (pfad === "/api/ich") {
       if (m === "GET") {
         const s = spielerVon(req);
-        if (s) speicher.spielerGesehen(s.id);
+        if (s) speicher.gesehen(s.id, s.hash);
         return json(res, 200, { ich: s && { id: s.id, name: s.name } });
       }
       if (m === "PUT") {
-        const name = nameBereinigen((await koerper(req)).name);
+        const eingabe = await koerper(req);
+        const name = nameBereinigen(eingabe.name);
         if (!name) throw new Fehler(400, "Bitte einen Namen mit 1 bis 24 Zeichen wählen.");
         const s = spielerVon(req);
+        const vorhanden = speicher.spielerMitName(name);
+
+        // Den Namen gibt es schon (bei jemand anderem): nur nach Rückfrage als dieser Spieler weiterspielen
+        if (vorhanden && vorhanden.id !== s?.id) {
+          if (eingabe.uebernehmen !== true) {
+            return json(res, 409, {
+              fehler: `„${vorhanden.name}“ gibt es schon.`,
+              vorhanden: { name: vorhanden.name, ...speicher.gespielt(vorhanden.id) },
+            });
+          }
+          if (s) speicher.sitzungBeenden(s.hash);
+          speicher.sitzungAnlegen(sitzungStarten(req, res), vorhanden.id);
+          return json(res, 200, { ich: { id: vorhanden.id, name: vorhanden.name } });
+        }
+        // Umbenennen (auch nur Groß-/Kleinschreibung)
         if (s) {
-          speicher.spielerUmbenennen(s.id, name);
-          for (const code of speicher.rundenVon(s.id)) if (abos.has(code)) melden(code);
+          if (!speicher.spielerUmbenennen(s.id, name)) throw new Fehler(409, `„${name}“ ist gerade vergeben worden.`);
+          rundenMelden(s.id);
           return json(res, 200, { ich: { id: s.id, name } });
         }
+        // Neuer Spieler
         if (!neuerSpielerErlaubt(req)) throw new Fehler(429, "Zu viele neue Spieler. Bitte später nochmal versuchen.");
         const id = randomBytes(9).toString("base64url");
-        const token = randomBytes(32).toString("base64url");
-        speicher.spielerAnlegen(id, hash(token), name);
-        res.setHeader("Set-Cookie", `${COOKIE}=${token}; Path=/; Max-Age=${COOKIE_DAUER}; HttpOnly; SameSite=Lax${sicher(req) ? "; Secure" : ""}`);
+        if (!speicher.spielerAnlegen(id, sitzungStarten(req, res), name)) {
+          res.removeHeader("Set-Cookie");
+          throw new Fehler(409, `„${name}“ ist gerade vergeben worden.`);
+        }
         return json(res, 201, { ich: { id, name } });
       }
       throw new Fehler(405, "Methode nicht erlaubt.");
