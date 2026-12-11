@@ -385,7 +385,7 @@ export class Karte {
     this.schild.className = "karten-schild";
     this.schild.hidden = true;
     document.body.append(this.schild);
-    this.kacheln = new Kacheln((ctx, v, w, h, ox, oy) => this.ebenenZeichnen(ctx, v, w, h, ox, oy), FARBEN.hintergrund);
+    this.kacheln = new Kacheln((ctx, v, w, h) => this.ebenenZeichnen(ctx, v, w, h), FARBEN.hintergrund, () => this.zeichnen());
     if (/[?&]debug\b/.test(location.search)) this.messungStarten();
     this.ebenenBauen();
     this.ereignisse();
