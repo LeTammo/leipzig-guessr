@@ -21,9 +21,10 @@ export const FRAGETYPEN = [
 // Fragetext je Art. Ort-Arten sind die Kategorien aus content/orte.json; "fragetyp" ordnet sie
 // zu, ohne Angabe gehören sie zu "Sehenswertes". Steht der Begriff schon im Namen, entfällt er:
 // „Wo liegt der Clara-Zetkin-Park?“ statt „Wo liegt der Park „Clara-Zetkin-Park“?“.
+// "immerAnfuehrung": Name immer in Anführungszeichen – bei Straßen sonst z. B. „Wo verläuft die An der …?“
 export const ARTEN = {
   Stadtteil: { frage: "Wo liegt der Stadtteil" },
-  Straße: { frage: "Wo verläuft die Straße" },
+  Straße: { frage: "Wo verläuft die Straße", immerAnfuehrung: true },
   Platz: { frage: "Wo liegt der Platz" },
   Haltestelle: { frage: "Wo liegt die Haltestelle" },
   "S-Bahnhof": { frage: "Wo liegt der S-Bahnhof" },

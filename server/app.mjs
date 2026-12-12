@@ -26,7 +26,7 @@
 import { createServer } from "node:http";
 import { createHash, randomBytes } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { join, extname, resolve, sep } from "node:path";
 import { rundeAusCode, heute } from "../web/js/link.js";
 import { neueRunde, frageSchluessel, frageAusSchluessel, auswerten } from "../web/js/spiel.js";
@@ -50,6 +50,7 @@ const MIME = {
   ".woff2": "font/woff2",
   ".svg": "image/svg+xml",
   ".png": "image/png",
+  ".jpg": "image/jpeg",
   ".ico": "image/x-icon",
   ".txt": "text/plain; charset=utf-8",
   ".webmanifest": "application/manifest+json",
@@ -168,6 +169,11 @@ export function spielServer({ daten, speicher, web, vertraueProxy = false, gnade
   }
   function sicher(req) {
     return req.socket.encrypted || (vertraueProxy && req.headers["x-forwarded-proto"] === "https");
+  }
+  /** Eigene Adresse ohne Pfad, z. B. "https://leipzig.example" (nur erlaubte Zeichen im Host). */
+  function adresse(req) {
+    const host = /^[a-z0-9.:[\]-]+$/i.test(req.headers.host || "") ? req.headers.host : "localhost";
+    return `${sicher(req) ? "https" : "http"}://${host}`;
   }
   function neuerSpielerErlaubt(req) {
     const jetzt = Date.now();
@@ -408,18 +414,23 @@ export function spielServer({ daten, speicher, web, vertraueProxy = false, gnade
     if (!voll.startsWith(webPfad + sep) || relativ.includes("\0")) throw new Fehler(404, "Nicht gefunden.");
     const info = await stat(voll).catch(() => null);
     if (!info?.isFile()) throw new Fehler(404, "Nicht gefunden.");
-    const etag = `W/"${info.size.toString(36)}-${Math.floor(info.mtimeMs).toString(36)}"`;
+    const endung = extname(voll).toLowerCase();
+    // index.html enthält für die Linkvorschau (Open Graph) die eigene Adresse – sie hängt am Host
+    const seite = endung === ".html" ? (await readFile(voll, "utf8")).replaceAll("__ADRESSE__", adresse(req)) : null;
+    const etag = `W/"${info.size.toString(36)}-${Math.floor(info.mtimeMs).toString(36)}${seite ? "-" + hash(seite).slice(0, 8) : ""}"`;
     const kopf = {
-      "Content-Type": MIME[extname(voll).toLowerCase()] || "application/octet-stream",
-      "Cache-Control": "no-cache", // immer nachfragen, dank ETag meist nur 304
+      "Content-Type": MIME[endung] || "application/octet-stream",
+      // Schriften ändern sich nie; alles andere immer nachfragen, dank ETag meist nur 304
+      "Cache-Control": endung === ".woff2" ? "public, max-age=31536000, immutable" : "no-cache",
       ETag: etag,
     };
     if (req.headers["if-none-match"] === etag) {
       res.writeHead(304, kopf);
       return res.end();
     }
-    res.writeHead(200, { ...kopf, "Content-Length": info.size });
+    res.writeHead(200, { ...kopf, "Content-Length": seite ? Buffer.byteLength(seite) : info.size });
     if (req.method === "HEAD") return res.end();
+    if (seite) return res.end(seite);
     createReadStream(voll).pipe(res);
   }
 

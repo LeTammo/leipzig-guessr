@@ -23,6 +23,7 @@ let runde = [];        // Fragen der Runde; jede kennt ihre Nummer `nr` in der g
 let rundeInfo = null;  // { code, opt, tag? } – daraus entsteht der Link
 // Runde aus der Adresse (geteilter Link oder Tagesrunde): startet ohne Startseite direkt nach dem Laden
 const ausLink = rundeAusLink(location.search);
+const linkUngueltig = !ausLink && /[?&](runde|tag)=/.test(location.search);
 if (ausLink) {
   document.body.classList.remove("blatt-offen");
   $("kopf").hidden = false;
@@ -178,6 +179,7 @@ function einstellungenGeaendert() {
     daten = await ladeDaten((anteil) => ladeText(`Karte wird geladen … ${Math.round(anteil * 100)} %`));
     karte = new Karte($("karte"), daten);
     karte.beiKlick = klick;
+    karte.beiDoppeltipp = klickZuruecknehmen;
     einstellungenGeaendert();
     raenderSetzen();
     karte.gesamtansicht(false);
@@ -200,6 +202,7 @@ function einstellungenGeaendert() {
     rundeOeffnen(ausLink);
   } else {
     startseiteZeigen(false);
+    if (linkUngueltig) hinweisZeigen("Diesen Runden-Link gibt es nicht.", 6000);
   }
 })();
 
@@ -369,13 +372,17 @@ function liveStatus(verbunden) {
 }
 
 // ----------------------------------------------------------------- Startseite
-/** Zurück zur Startseite (Tagesrunde oder eigene Runde wählen). */
-function startseiteZeigen(animiert = true) {
+/**
+ * Zurück zur Startseite (Tagesrunde oder eigene Runde wählen). Eine Runde liegt im Verlauf über der
+ * Startseite – dann geht es per history.back() zurück, und die Zurück-Geste tut dasselbe.
+ */
+function startseiteZeigen(animiert = true, ausVerlauf = false) {
+  if (!ausVerlauf && history.state?.runde) return history.back(); // weiter in popstate
   liveBeenden();
   zustand = "start";
   rundeInfo = null;
   schreiben(ANSICHT, null);
-  history.replaceState(null, "", location.pathname);
+  if (!ausVerlauf) history.replaceState(null, "", location.pathname);
   document.body.classList.remove("karten-ansicht");
   document.body.classList.add("blatt-offen");
   for (const id of ["ende", "kopf", "stand", "rueckmeldung", "kopf-knoepfe"]) $(id).hidden = true;
@@ -398,10 +405,12 @@ function startseiteZeigen(animiert = true) {
  * „Ben spielt gerade. Anna und Carla haben schon gespielt.“ – wer nicht angefangen hat, kommt nicht vor.
  */
 let beobachtenAbmelden = null;
+let beobachteterCode = null;
 let tagesStand = null;
 function tagesrundeBeobachten() {
   beobachtenBeenden();
   const code = tagesrunde().code;
+  beobachteterCode = code;
   beobachtenAbmelden = verbindung.abonnieren(code, (s) => {
     tagesStand = s;
     tagesInfoZeigen();
@@ -410,6 +419,7 @@ function tagesrundeBeobachten() {
 function beobachtenBeenden() {
   beobachtenAbmelden?.();
   beobachtenAbmelden = null;
+  beobachteterCode = null;
   tagesStand = null;
 }
 function tagesInfoZeigen() {
@@ -424,6 +434,13 @@ function tagesInfoZeigen() {
   info.classList.toggle("live", spielt.length > 0);
   info.textContent = saetze.map((t) => `${t}.`).join(" ");
 }
+
+// Zurück im Tab (z. B. am nächsten Morgen): Knopf und Liste auffrischen, ggf. die neue Tagesrunde beobachten
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || zustand !== "start") return;
+  if (beobachteterCode !== tagesrunde().code) tagesrundeBeobachten();
+  rundenUebersichtLaden();
+});
 
 /** Knopf der Tagesrunde (starten / fortsetzen / ansehen) und die zuletzt gespielten Runden. */
 async function rundenUebersichtLaden() {
@@ -485,7 +502,14 @@ async function rundeOeffnen(info) {
   beobachtenBeenden();
   zustand = "laden";
   rundeInfo = info;
-  history.replaceState(null, "", location.pathname + linkSuche(info));
+  // Eigener Eintrag im Verlauf über der Startseite (auch beim Start aus einem Link), damit „Zurück“
+  // zur Startseite führt; Runde neu laden oder wechseln ersetzt den Eintrag nur
+  const adresse = location.pathname + linkSuche(info);
+  if (history.state?.runde) history.replaceState({ runde: info }, "", adresse);
+  else {
+    if (ausLink && aufruf === 1) history.replaceState(null, "", location.pathname);
+    history.pushState({ runde: info }, "", adresse);
+  }
   document.body.classList.remove("blatt-offen", "karten-ansicht");
   for (const id of ["stand", "rueckmeldung", "kopf-knoepfe", "kopf-mitspieler"]) $(id).hidden = true;
   $("kopf").hidden = false;
@@ -566,11 +590,18 @@ function frageZeigen(i, gemerkt = null) {
 }
 
 /** Ein Klick setzt nur den Tipp; erst „Antwort abgeben“ wertet ihn aus. */
+let tippVorKlick; // Tipp vor dem letzten Klick (undefined: nichts zurückzunehmen)
 function klick(x, y) {
   if (zustand !== "frage") return;
+  tippVorKlick = tipp;
   // Der Maßstab beim Setzen bestimmt die Toleranz – späteres Herauszoomen vergrößert sie nicht.
   tippSetzen({ x, y, massstab: karte.massstab });
   navigator.vibrate?.(8);
+}
+/** Doppeltippen zum Zoomen: das erste Tippen setzt keinen Tipp, der vorige bleibt. */
+function klickZuruecknehmen() {
+  if (zustand === "frage" && tippVorKlick !== undefined) tippSetzen(tippVorKlick);
+  tippVorKlick = undefined;
 }
 
 function tippSetzen(t) {
@@ -1077,7 +1108,8 @@ function auswertungAktualisieren(karteAuch = true) {
   const quote = punkte / max;
   $("ende-titel").textContent =
     quote >= 0.9 ? "Leipzig-Profi" : quote >= 0.7 ? "Richtig stark" : quote >= 0.45 ? "Gut gemacht" : quote >= 0.20 ? "Ein guter Anfang" : "Versuch es nochmal";
-  const wo = rundeInfo.tag ? `Tagesrunde ${tagText(rundeInfo.tag)}: ` : "";
+  // Rundenname in eigener Zeile, damit der Umbruch nicht mitten im Punktestand landet
+  const wo = rundeInfo.tag ? `Tagesrunde ${tagText(rundeInfo.tag)}\n` : "";
   const liste = platzierung();
   const platz = liste.length > 1 ? ` · Platz ${liste.find((s) => s.ich).platz} von ${liste.length}` : "";
   $("ende-text").textContent = `${wo}${zahl(punkte)} von ${zahl(max)} Punkten${platz}`;
@@ -1225,14 +1257,19 @@ function kartenAnsichtSchliessen() {
 
 $("karte-zeigen").addEventListener("click", () => kartenAnsicht(null));
 $("detail-zurueck").addEventListener("click", () => history.back());
-window.addEventListener("popstate", kartenAnsichtSchliessen);
+window.addEventListener("popstate", () => {
+  if (document.body.classList.contains("karten-ansicht")) return kartenAnsichtSchliessen();
+  const st = history.state;
+  if (st?.runde && rundeInfo?.code !== st.runde.code) rundeOeffnen(st.runde); // „Vor“ zurück in die Runde
+  else if (!st?.runde && !st?.karte && zustand !== "start" && karte) startseiteZeigen(true, true);
+});
 $("blaettern-zurueck").addEventListener("click", () => kartenAnsicht(ansichtNr ? ansichtNr - 1 : null));
 $("blaettern-vor").addEventListener("click", () => kartenAnsicht(ansichtNr === null ? 0 : ansichtNr + 1));
 
 /** Ergebnis ohne Lösungen (nur Entfernung und Punkte je Frage) plus Link zur Runde. */
 function teilText() {
   const max = runde.length * PUNKTE.max;
-  const kopf = rundeInfo.tag ? `Leipzig-Spiel · Tagesrunde vom ${tagText(rundeInfo.tag)}` : "Leipzig-Spiel";
+  const kopf = rundeInfo.tag ? `LeipzigGuessr · Tagesrunde vom ${tagText(rundeInfo.tag)}` : "LeipzigGuessr";
   const zeilen = ergebnisse.map((e, i) => {
     const farbe = e.richtig ? "🟩" : e.punkte > 0 ? "🟨" : "🟥";
     return `${farbe} ${i + 1}. ${e.richtig ? "Volltreffer" : e.entfernungText} · ${e.punkte} ${e.punkte === 1 ? "Punkt" : "Punkte"}`;
@@ -1243,14 +1280,12 @@ function teilText() {
   return [kopf, `${zahl(punkte)} von ${zahl(max)} Punkten${platz}`, "", ...zeilen, "", `Schaffst du mehr? ${link}`].join("\n");
 }
 
+let teilenZeit = null;
 async function teilen() {
   const text = teilText();
   const knopf = $("teilen");
   const feld = $("teilen-text");
-  feld.value = text;
-  feld.hidden = false;
-  feld.style.height = "auto";
-  feld.style.height = `${feld.scrollHeight + 4}px`;
+  feld.hidden = true;
   // Auf dem Handy das Teilen-Menü, sonst in die Zwischenablage
   if (navigator.share && matchMedia("(pointer: coarse)").matches) {
     try {
@@ -1263,9 +1298,16 @@ async function teilen() {
   try {
     await navigator.clipboard.writeText(text);
     knopf.textContent = "Kopiert";
-  } catch {
-    feld.select();
-  }
+    clearTimeout(teilenZeit);
+    teilenZeit = setTimeout(() => (knopf.textContent = "Runde teilen"), 2500);
+    return;
+  } catch {}
+  // Notlösung, wenn beides nicht geht: den Text zum Markieren und Kopieren zeigen
+  feld.value = text;
+  feld.hidden = false;
+  feld.style.height = "auto";
+  feld.style.height = `${feld.scrollHeight + 4}px`;
+  feld.select();
 }
 
 // ----------------------------------------------------------------- Quellen

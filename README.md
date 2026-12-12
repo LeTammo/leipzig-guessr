@@ -1,4 +1,4 @@
-# Leipzig-Spiel
+# LeipzigGuessr
 
 Browser-Lernspiel auf einer Karte von Leipzig: Wo liegt dieser Stadtteil, diese Straße,
 Haltestelle, Linie oder Sehenswürdigkeit?

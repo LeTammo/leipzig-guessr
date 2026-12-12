@@ -14,7 +14,9 @@ test("Fragetext mit Begriff, außer er steht schon im Namen", () => {
   assert.equal(fragetext("Museum", "Sächsisches Psychiatriemuseum"), "Wo liegt das Sächsische Psychiatriemuseum?");
   assert.equal(fragetext("Kino", "Passage Kinos"), "Wo liegt das Kino „Passage Kinos“?");
   assert.equal(fragetext("Wald", "Der Stempel"), "Wo liegt der Wald „Der Stempel“?");
-  assert.equal(fragetext("Straße", "Straße des 18. Oktober"), "Wo verläuft die Straße des 18. Oktober?");
+  assert.equal(fragetext("Straße", "Straße des 18. Oktober"), "Wo verläuft die Straße „Straße des 18. Oktober“?");
+  assert.equal(fragetext("Straße", "An der Hauptstraße"), "Wo verläuft die Straße „An der Hauptstraße“?");
+  assert.equal(fragetext("Straße", "Karl-Liebknecht-Straße"), "Wo verläuft die Straße „Karl-Liebknecht-Straße“?");
   assert.equal(fragetext("Unbekannt", "Irgendwas"), "Wo liegt der Ort „Irgendwas“?");
 });
 

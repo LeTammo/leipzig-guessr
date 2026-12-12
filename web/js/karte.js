@@ -137,17 +137,26 @@ function linienZeichnen(ctx, listen, r, periode = 0) {
   for (const { a, l0 = 0 } of listen) {
     let l = l0, offen = false;
     for (let k = 0; k + 3 < a.length; k += 2) {
-      const ax = a[k], ay = a[k + 1], dx = a[k + 2] - ax, dy = a[k + 3] - ay;
-      const len = Math.hypot(dx, dy);
-      // Liang-Barsky: sichtbarer Teil t0..t1 der Strecke
-      let t0 = 0, t1 = 1;
-      const kante = (p, q) => {
-        if (p === 0) return q >= 0;
-        const t = q / p;
-        if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; }
-        return true;
-      };
-      const sichtbar = kante(-dx, ax - r.x0) && kante(dx, r.x1 - ax) && kante(-dy, ay - r.y0) && kante(dy, r.y1 - ay);
+      const ax = a[k], ay = a[k + 1], bx = a[k + 2], by = a[k + 3], dx = bx - ax, dy = by - ay;
+      const len = gestrichelt ? Math.hypot(dx, dy) : 0; // die Länge braucht nur das Strichmuster
+      let t0 = 0, t1 = 1, sichtbar;
+      if ((ax < r.x0 && bx < r.x0) || (ax > r.x1 && bx > r.x1) || (ay < r.y0 && by < r.y0) || (ay > r.y1 && by > r.y1)) {
+        sichtbar = false; // ganz auf einer Seite draußen
+      } else if (ax >= r.x0 && ax <= r.x1 && ay >= r.y0 && ay <= r.y1 && bx >= r.x0 && bx <= r.x1 && by >= r.y0 && by <= r.y1) {
+        sichtbar = true; // ganz drin
+      } else {
+        // Liang-Barsky: sichtbarer Teil t0..t1 der Strecke
+        sichtbar = true;
+        for (let kante = 0; kante < 4 && sichtbar; kante++) {
+          const p = kante === 0 ? -dx : kante === 1 ? dx : kante === 2 ? -dy : dy;
+          const q = kante === 0 ? ax - r.x0 : kante === 1 ? r.x1 - ax : kante === 2 ? ay - r.y0 : r.y1 - ay;
+          if (p === 0) sichtbar = q >= 0;
+          else {
+            const t = q / p;
+            if (p < 0) { if (t > t1) sichtbar = false; else if (t > t0) t0 = t; } else if (t < t0) sichtbar = false; else if (t < t1) t1 = t;
+          }
+        }
+      }
       if (sichtbar) {
         if (!offen || t0 > 0) {
           if (offen && gestrichelt) ctx.stroke();
@@ -370,13 +379,15 @@ function pinMalen(ctx, x, y, farbe, nummer) {
 export class Karte {
   constructor(canvas, daten) {
     this.canvas = canvas;
-    // Undurchsichtig: Das Bild wird jedes Mal ganz gefüllt, und der Browser muss nichts darunter mischen
+    // Bewusst die normale Canvas (nicht alpha: false): Auf manchen Android-Geräten zeigten sich mit der
+    // undurchsichtigen Variante Streifen mit fremdem Bildinhalt
     this.ctx = canvas.getContext("2d");
     this.daten = daten;
     this.markierung = null;
     this.tipp = null;
     this.andere = [];       // Antworten der Mitspieler (siehe setzeAndere)
     this.beiKlick = null;   // (x, y) in Kartenmetern
+    this.beiDoppeltipp = null; // das erste Tippen eines Doppeltippens war doch kein Klick: rückgängig machen
     this.rahmenBreite = RAHMEN; // 0 = ohne Kartenrahmen (Handy ohne Planquadrate)
     this.optionen = {};     // sichtbare Ebenen, Schlüssel wie STANDARD in config.js
     this.hoverModus = null; // { typ, kategorie } der Frage, { typ: "alles" } oder null
@@ -387,6 +398,8 @@ export class Karte {
     document.body.append(this.schild);
     this.kacheln = new Kacheln((ctx, v, w, h) => this.ebenenZeichnen(ctx, v, w, h), FARBEN.hintergrund);
     if (/[?&]debug\b/.test(location.search)) this.messungStarten();
+    // Klassen am body (Blatt offen, Kartenansicht) entscheiden, ob die Karte verdeckt ist
+    new MutationObserver(() => this.verdecktPruefen()).observe(document.body, { attributes: true, attributeFilter: ["class"] });
     this.ebenenBauen();
     this.ereignisse();
     this.groesseAnpassen();
@@ -449,7 +462,6 @@ export class Karte {
       ...this.daten.haltestellen.filter((h) => h.sbahn).flatMap((h) => h.punkte),
       ...this.bahnhofPunkte,
     ];
-    this.punktPfade = new Map(); // fertige Kreis-/Quadratpfade je Punktliste und Radius
 
     // Alle Detailstufen im Leerlauf vorbereiten, damit das erste Zoomen nicht hakt – die groben zuerst
     // (die Gesamtansicht braucht sie), in Häppchen von wenigen Millisekunden. Safari kennt
@@ -459,7 +471,9 @@ export class Karte {
       : (f) => setTimeout(f, 0);
     const ebenen = Object.values(e).filter((x) => x instanceof Ebene);
     const offen = DETAILSTUFEN.map((_, i) => i).reverse().flatMap((i) => ebenen.map((x) => () => x.kacheln(i)));
+    // Während Gesten und Animationen Pause: die Bilder gehen vor
     const weiter = () => offen.length && leerlauf(() => {
+      if (!this.ruhig) return setTimeout(weiter, 200);
       const t = performance.now();
       while (offen.length && performance.now() - t < 6) offen.shift()();
       weiter();
@@ -478,6 +492,7 @@ export class Karte {
     this.canvas.height = Math.round(r.height * this.dpr);
     this.kacheln.setzeDichte(this.dpr);
     this.kacheln.setzeGroesse(this.w, this.h);
+    this.verdecktPruefen();
     // Sofort neu zeichnen: Das Ändern der Canvas-Größe hat das Bild gelöscht
     if (this.ansicht) this.jetztZeichnen();
   }
@@ -574,9 +589,20 @@ export class Karte {
     return !this.zeiger?.size && !this.animation && performance.now() >= (this.radBis || 0);
   }
 
+  /**
+   * Auf dem Handy liegt die Karte auf Startseite und Auswertung unter dem Blatt (visibility: hidden).
+   * Solange zeichnet sie nichts – das spart beim Start Zeit und Akku.
+   */
+  verdecktPruefen() {
+    const vorher = this.verdeckt;
+    this.verdeckt = getComputedStyle(this.canvas).visibility === "hidden";
+    if (vorher && !this.verdeckt) this.zeichnen();
+  }
+
   fliegeZu(ziel, animiert = true) {
     ziel = this.begrenzen(ziel);
     this.animationStoppen();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) animiert = false;
     if (!animiert || !this.ansicht) {
       this.ansicht = ziel;
       this.zeichnen();
@@ -731,7 +757,12 @@ export class Karte {
         const jetzt = performance.now();
         geste = { touch, t0: jetzt, stoppt, bewegt: false, mehrfinger: false, art: null };
         if (letzterTipp && jetzt - letzterTipp.t < 300
-          && Math.hypot(pos.x - letzterTipp.x, pos.y - letzterTipp.y) < (touch ? 30 : 10)) geste.doppel = true;
+          && Math.hypot(pos.x - letzterTipp.x, pos.y - letzterTipp.y) < (touch ? 30 : 10)) {
+          geste.doppel = true;
+          // Das erste Tippen hat schon einen Tipp gesetzt – beim Doppeltippen (Zoom) zurücknehmen,
+          // ohne das normale Tippen zu verzögern
+          if (letzterTipp.klick) this.beiDoppeltipp?.();
+        }
         if (this.tipp && this.beiKlick) {
           const [tx, ty] = this.zuBild(this.tipp.x, this.tipp.y);
           if (Math.hypot(pos.x - tx, pos.y - ty) < (touch ? 28 : 14)) {
@@ -842,10 +873,9 @@ export class Karte {
         letzterTipp = null;
       } else if (!war.bewegt) {
         // Klicks auf den Kartenrahmen zählen nicht als Antwort
-        if (!war.stoppt && this.beiKlick && pos.x > this.rahmenBreite && pos.y > this.rahmenBreite) {
-          this.beiKlick(...this.zuKarte(pos.x, pos.y));
-        }
-        letzterTipp = { t: jetzt, x: pos.x, y: pos.y };
+        const klick = !war.stoppt && !!this.beiKlick && pos.x > this.rahmenBreite && pos.y > this.rahmenBreite;
+        if (klick) this.beiKlick(...this.zuKarte(pos.x, pos.y));
+        letzterTipp = { t: jetzt, x: pos.x, y: pos.y, klick };
       }
     };
     c.addEventListener("pointerup", ende);
@@ -934,6 +964,7 @@ export class Karte {
   }
 
   jetztZeichnen() {
+    if (this.verdeckt) return; // verdecktPruefen zeichnet, sobald die Karte wieder zu sehen ist
     const t0 = this.messung && performance.now();
     const { ctx, dpr } = this;
     const { s, cx, cy } = this.ansicht;
@@ -1095,32 +1126,23 @@ export class Karte {
       strich(e.tram, F.tram, 1.8 * z);
     }
 
-    // Kleine Kreise (Sehenswertes, Berge …) und Quadrate (Bahnhöfe) in Kartenmetern
-    // Radius auf 0,1 px gerundet, damit die fertigen Pfade beim Verschieben wiederverwendet werden
-    const gespeichert = (punkte, r, art, bauen) => {
-      const rr = Math.round(r * s * 10) / 10 / s;
-      const schluessel = `${art}|${rr}`;
-      let fach = this.punktPfade.get(punkte);
-      if (!fach) this.punktPfade.set(punkte, (fach = new Map()));
-      if (!fach.has(schluessel)) {
-        if (fach.size > 8) fach.clear();
-        fach.set(schluessel, bauen(rr));
-      }
-      return fach.get(schluessel);
-    };
-    const kreise = (punkte, r) => gespeichert(punkte, r, "kreis", (r) => {
+    // Kleine Kreise (Sehenswertes, Berge …) und Quadrate (Bahnhöfe) in Kartenmetern – nur die Punkte
+    // im Ausschnitt (eine Kachel enthält meist nur wenige der Hunderte Haltestellen)
+    const imAusschnitt = (x, y) => x >= sicht.x0 && x <= sicht.x1 && y >= sicht.y0 && y <= sicht.y1;
+    const kreise = (punkte, r) => {
       const pp = new Path2D();
       for (const [x, y] of punkte) {
+        if (!imAusschnitt(x, y)) continue;
         pp.moveTo(x + r, y);
         pp.arc(x, y, r, 0, Math.PI * 2);
       }
       return pp;
-    });
-    const quadrate = (punkte, r) => gespeichert(punkte, r, "quadrat", (r) => {
+    };
+    const quadrate = (punkte, r) => {
       const pp = new Path2D();
-      for (const [x, y] of punkte) pp.rect(x - r, y - r, r * 2, r * 2);
+      for (const [x, y] of punkte) if (imAusschnitt(x, y)) pp.rect(x - r, y - r, r * 2, r * 2);
       return pp;
-    });
+    };
 
     // Berge und andere "Natur"-Orte als grüne Punkte (Ebene Grünflächen)
     if (opt.gruen && this.naturPunkte.length) {
@@ -1500,20 +1522,22 @@ export class Karte {
     for (let i = Math.floor((mx0 - r[0]) / G); r[0] + i * G <= mx1; i++) spalten.push(i);
     for (let i = Math.floor((my0 - r[1]) / G); r[1] + i * G <= my1; i++) zeilen.push(i);
 
-    ctx.strokeStyle = this.optionen.planquadrate ? F.gitter : "transparent";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (const i of spalten) {
-      const [x] = this.zuBild(r[0] + i * G, 0);
-      ctx.moveTo(Math.round(x) + 0.5, B);
-      ctx.lineTo(Math.round(x) + 0.5, this.h);
+    if (this.optionen.planquadrate) {
+      ctx.strokeStyle = F.gitter;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (const i of spalten) {
+        const [x] = this.zuBild(r[0] + i * G, 0);
+        ctx.moveTo(Math.round(x) + 0.5, B);
+        ctx.lineTo(Math.round(x) + 0.5, this.h);
+      }
+      for (const i of zeilen) {
+        const [, y] = this.zuBild(0, r[1] + i * G);
+        ctx.moveTo(B, Math.round(y) + 0.5);
+        ctx.lineTo(this.w, Math.round(y) + 0.5);
+      }
+      ctx.stroke();
     }
-    for (const i of zeilen) {
-      const [, y] = this.zuBild(0, r[1] + i * G);
-      ctx.moveTo(B, Math.round(y) + 0.5);
-      ctx.lineTo(this.w, Math.round(y) + 0.5);
-    }
-    ctx.stroke();
     if (!B) return;
 
     // Leisten

@@ -18,8 +18,9 @@ export function ebeneDerKategorie(kategorie) {
  * schon im Namen steckt. `ohneAnfuehrung` für Liniennummern: „Wo fährt die Straßenbahn 12?“
  */
 export function fragetext(artName, name, ohneAnfuehrung = false) {
-  const praefix = art(artName).frage;
+  const { frage: praefix, immerAnfuehrung } = art(artName);
   if (ohneAnfuehrung) return `${praefix} ${name}?`;
+  if (immerAnfuehrung) return `${praefix} „${name}“?`;
   const i = praefix.lastIndexOf(" ");
   const begriff = praefix.slice(i + 1).replace(/[-]/g, "\\-");
   const imNamen = new RegExp(`${begriff}(?=$|[\\s,(])`, "i").test(name);

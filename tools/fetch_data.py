@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Lädt alle Rohdaten für das Leipzig-Spiel herunter und legt sie in data/raw/ ab.
+Lädt alle Rohdaten für LeipzigGuessr herunter und legt sie in data/raw/ ab.
 
 Aufruf (im Projektordner):
 
@@ -49,7 +49,7 @@ ORTSTEILE_URL = (
     "Ortsteile_Leipzig_UTM33N.json"
 )
 
-USER_AGENT = "leipzig-spiel-datenimport/1.0 (privates Lernspiel)"
+USER_AGENT = "leipzigguessr-datenimport/1.0 (privates Lernspiel)"
 
 
 # --------------------------------------------------------------------------

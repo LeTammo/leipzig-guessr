@@ -1,5 +1,5 @@
 {
-  "name": "leipzig-spiel",
+  "name": "leipzigguessr",
   "private": true,
   "type": "module",
   "engines": { "node": ">=22.13" },

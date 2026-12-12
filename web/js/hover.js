@@ -30,6 +30,15 @@ export class Treffersuche {
     this.naturOrte = aufEbene("gruen").filter((o) => o.geomtyp !== "flaeche" || !hgNamen.has(o.name));
     this.orteNachName = new Map(daten.orte.map((o) => [o.name, o]));
     this.gruppen = hintergrundGruppen(hg);
+    this.teilListen = new WeakMap(); // Liste → Teillisten, einmal gebildet statt bei jeder Mausbewegung
+  }
+
+  /** Teil einer festen Liste, einmal gebildet: "punktLinie" / "flaeche" (Orte) oder "benannt". */
+  teil(liste, art) {
+    let teile = this.teilListen.get(liste);
+    if (!teile) this.teilListen.set(liste, (teile = {}));
+    return (teile[art] ??= liste.filter(
+      art === "benannt" ? (h) => h.name : art === "flaeche" ? (o) => o.geomtyp === "flaeche" : (o) => o.geomtyp !== "flaeche"));
   }
 
   /** → { art: "flaeche" | "linie" | "punkte" | "keine", el, farbe, gruppe?, name?, zuordnung? } oder null */
@@ -82,7 +91,7 @@ export class Treffersuche {
     const halt = this.haltestelle(c, (h) => (h.sbahn ? opt.bahnhoefe : opt.haltestellen && c.s > 0.35));
     if (halt) return mit(halt, halt.el.anzeigename, halt.el.sbahn ? "S-Bahnhof" : "Haltestelle");
 
-    const ortPunkt = ortFarbe(this.linie(c, this.daten.orte.filter((o) => o.geomtyp !== "flaeche"), F.orteHover));
+    const ortPunkt = ortFarbe(this.linie(c, this.teil(this.daten.orte, "punktLinie"), F.orteHover));
     if (ortPunkt) return mit(alsPunkt(ortPunkt), ortPunkt.el.name, ortPunkt.el.kategorie);
 
     if (opt.linien) {
@@ -103,10 +112,10 @@ export class Treffersuche {
     const strasse = this.linie(c, this.daten.strassen, F.strasseHover);
     if (strasse) return mit(strasse, strasse.el.name, "Straße");
 
-    const ortFlaeche = ortFarbe(this.flaeche(c, this.daten.orte.filter((o) => o.geomtyp === "flaeche"), F.orteHover));
+    const ortFlaeche = ortFarbe(this.flaeche(c, this.teil(this.daten.orte, "flaeche"), F.orteHover));
     if (ortFlaeche) return mit(ortFlaeche, ortFlaeche.el.name, ortFlaeche.el.kategorie);
 
-    const benannt = (liste) => liste.filter((h) => h.name);
+    const benannt = (liste) => this.teil(liste, "benannt");
     let natur = null;
     if (opt.gewaesser) {
       natur = this.linie(c, benannt(this.hg.fluss), F.wasserHover)
@@ -158,8 +167,8 @@ export class Treffersuche {
 
   /** Ort als Punkt/Linie in der Nähe, sonst als Fläche unter dem Zeiger. */
   ort(c, orte, farbe) {
-    return alsPunkt(this.linie(c, orte.filter((o) => o.geomtyp !== "flaeche"), farbe))
-      || this.flaeche(c, orte.filter((o) => o.geomtyp === "flaeche"), farbe);
+    return alsPunkt(this.linie(c, this.teil(orte, "punktLinie"), farbe))
+      || this.flaeche(c, this.teil(orte, "flaeche"), farbe);
   }
 
   /** Haltestelle (alle Bahnsteige gleichen Namens); `passt(h)` filtert. */

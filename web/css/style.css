@@ -706,11 +706,11 @@ button.toast:hover { background: var(--blau-hell); }
   #rueckmeldung {
     flex-wrap: wrap;
     border-width: 2px 0 0;
-    max-height: 55vh;
+    max-height: 55dvh;
     animation: hoch 0.22s ease-out;
   }
   .rm-punkte { width: 70px; font-size: 28px; }
-  .rm-inhalt { flex: 1; padding: 10px 14px; max-height: calc(55vh - 70px); overflow-y: auto; }
+  .rm-inhalt { flex: 1; padding: 10px 14px; max-height: calc(55dvh - 70px); overflow-y: auto; }
   .rm-titel { font-size: 21px; }
   .rm-info { font-size: 15px; }
   #rueckmeldung .knopf.haupt {
@@ -772,4 +772,8 @@ button.toast:hover { background: var(--blau-hell); }
 @media (prefers-reduced-motion: reduce) {
   #rueckmeldung { animation: none; }
   #stand, #werkzeuge { transition: none; }
+}
+
+#ende-text {
+  white-space: pre-line;
 }

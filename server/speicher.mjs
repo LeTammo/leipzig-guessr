@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS antworten (
   PRIMARY KEY (runde, spieler, nr),
   FOREIGN KEY (runde, spieler) REFERENCES teilnahmen(runde, spieler)
 );
+CREATE INDEX IF NOT EXISTS antworten_je_spieler ON antworten(spieler);
 `;
 
 export class Speicher {

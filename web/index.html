@@ -6,11 +6,34 @@
   <meta name="theme-color" content="#ffc800">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Leipzig-Spiel">
-  <title>Leipzig-Spiel</title>
+  <meta name="apple-mobile-web-app-title" content="LeipzigGuessr">
+  <title>LeipzigGuessr</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' fill='%23ffc800' stroke='%231d3f8c' stroke-width='3'/%3E%3Cpath d='M9 9v14h14' fill='none' stroke='%231d3f8c' stroke-width='3'/%3E%3C/svg%3E">
+  <!-- Vorschau beim Teilen eines Links (__ADRESSE__ setzt der Server ein) -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="LeipzigGuessr">
+  <meta property="og:title" content="LeipzigGuessr">
+  <meta property="og:description" content="Wie gut kennst du Leipzig?">
+  <meta property="og:image" content="__ADRESSE__/vorschau.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="description" content="Wie gut kennst du Leipzig?">
   <link rel="stylesheet" href="css/style.css">
   <script type="module" src="js/main.js"></script>
+  <!-- Alle Module gleich mitladen statt Ebene für Ebene (main → karte → hover → spiel → …) -->
+  <link rel="modulepreload" href="js/config.js">
+  <link rel="modulepreload" href="js/arten.js">
+  <link rel="modulepreload" href="js/geometrie.js">
+  <link rel="modulepreload" href="js/spiel.js">
+  <link rel="modulepreload" href="js/link.js">
+  <link rel="modulepreload" href="js/daten.js">
+  <link rel="modulepreload" href="js/einstellungen.js">
+  <link rel="modulepreload" href="js/hover.js">
+  <link rel="modulepreload" href="js/kacheln.js">
+  <link rel="modulepreload" href="js/karte.js">
+  <link rel="modulepreload" href="js/spieler.js">
+  <link rel="modulepreload" href="js/verbindung.js">
 </head>
 <body class="blatt-offen">
   <canvas id="karte" aria-label="Karte von Leipzig"></canvas>
@@ -18,7 +41,7 @@
   <aside id="blatt" class="blatt">
     <section id="start" class="blatt-inhalt">
       <header class="titel">
-        <h1>Leipzig-Spiel</h1>
+        <h1>LeipzigGuessr</h1>
         <p id="start-text" class="untertitel"></p>
       </header>
       <div class="blatt-koerper">
@@ -142,7 +165,7 @@
   </div>
 
   <footer id="fuss">
-    <button id="quellen-link" class="link">Kartendaten © OpenStreetMap-Mitwirkende, Stadt Leipzig</button>
+    <button id="quellen-link" class="link" title="Datenquellen und Lizenzen">© OpenStreetMap · Stadt Leipzig</button>
   </footer>
 
   <div id="hinweis" class="kasten hinweis" role="status" hidden></div>

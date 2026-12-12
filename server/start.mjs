@@ -1,5 +1,5 @@
 /*
- * Startet das Leipzig-Spiel mit Mehrspieler-Server.
+ * Startet LeipzigGuessr mit Mehrspieler-Server.
  *
  *   npm start                        (= node --disable-warning=ExperimentalWarning server/start.mjs)
  *   npm start -- --port 9000 --host 0.0.0.0
@@ -69,7 +69,7 @@ server.on("error", (e) => {
   process.exit(1);
 });
 server.listen(port, host, () => {
-  console.log(`Leipzig-Spiel läuft auf http://${host === "0.0.0.0" ? "localhost" : host}:${port} (Datenstand ${daten.meta.datenstand}, DB ${dbPfad})`);
+  console.log(`LeipzigGuessr läuft auf http://${host === "0.0.0.0" ? "localhost" : host}:${port} (Datenstand ${daten.meta.datenstand}, DB ${dbPfad})`);
 });
 
 let gewarnt = 0;

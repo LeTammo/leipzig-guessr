@@ -24,6 +24,15 @@ const BUDGET_RUHIG = 12;    // ms je Bild in Ruhe
 const MAX_BEWEGT = 1;       // höchstens so viele neue Kacheln je Bild während Gesten …
 const MAX_RUHIG = 3;        // … und in Ruhe – egal, was die Zeitmessung sagt
 const ABSTAND_BEWEGT = 250; // ms: in Bewegung höchstens so oft eine Kachel, die nicht ins Budget passt
+const RING_NACH = 250;      // ms Ruhe, bevor der Ring unsichtbarer Kacheln ums Bild gezeichnet wird
+// Kachelmaßstäbe rasten in Stufen von 2^(1/24) ≈ 2,9 % ein: kleine Zoom-Korrekturen und Hin-und-zurück-
+// Zoomen treffen so wieder vorhandene Kacheln (in Ruhe höchstens eine Stufe gestreckt – unsichtbar)
+const STUFEN_JE_VERDOPPLUNG = 24;
+// Speicher für Kacheln (Pixel × 4 Byte): auf Handys knapper, damit auch ältere Geräte nicht ins Limit laufen
+const SPEICHER = (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? 48 : 128) * 2 ** 20;
+
+/** Kachelmaßstab zu einem Ansichtsmaßstab (eingerastet). */
+const stufe = (s) => 2 ** (Math.round(Math.log2(s) * STUFEN_JE_VERDOPPLUNG) / STUFEN_JE_VERDOPPLUNG);
 
 /** Canvas, die auf der CPU gezeichnet wird (Browser ohne willReadFrequently ignorieren die Angabe). */
 function cpuCanvas(b, h) {
@@ -49,6 +58,8 @@ export class Kacheln {
     this.uebersicht = null;    // { canvas, s, dpr, x0, y0, stand }
     this.dpr = 1;
     this.max = 48;
+    this.noetig = 24;          // so viele Kacheln braucht ein Bild samt Ring mindestens
+    this.ruhigSeit = 0;
     this.kachelZeit = 0;       // gleitender Mittelwert: ms je Kachel auf diesem Gerät
     this.zuletztGebaut = 0;
     this.statistik = { gebaut: 0, zeigen: 0, kachelZeit: 0, anzahl: 0 }; // für die Testanzeige (?debug)
@@ -58,12 +69,20 @@ export class Kacheln {
     if (dpr === this.dpr) return;
     this.dpr = dpr;
     this.veralten();
+    this.grenzeSetzen();
   }
 
   /** Größe der Kartenfläche (CSS-Pixel): bestimmt, wie viele Kacheln im Speicher bleiben. */
   setzeGroesse(w, h) {
-    const n = (Math.ceil(w / KACHEL) + 3) * (Math.ceil(h / KACHEL) + 3); // sichtbare plus ein Ring
-    this.max = Math.max(24, Math.min(100, Math.ceil(n * 1.3)));
+    this.noetig = (Math.ceil(w / KACHEL) + 3) * (Math.ceil(h / KACHEL) + 3); // sichtbare plus ein Ring
+    this.grenzeSetzen();
+  }
+
+  /** Höchstzahl Kacheln: etwas Vorrat über dem Nötigen, aber höchstens so viele, wie in SPEICHER passen. */
+  grenzeSetzen() {
+    const g = Math.round(KACHEL * this.dpr);
+    const passen = Math.floor(SPEICHER / (g * g * 4));
+    this.max = Math.max(this.noetig, Math.min(Math.ceil(this.noetig * 1.3), passen));
   }
 
   /** Aussehen geändert: alte Kacheln bleiben als Platzhalter, bis neue fertig sind. */
@@ -81,20 +100,24 @@ export class Kacheln {
     const bild = ++this.bild;
     const start = performance.now();
 
-    const k = this.ks ? v.s / this.ks : 0;
-    if (ruhig || !(k > 0.6 && k < 1.7)) this.ks = v.s;
+    // In Ruhe scharf (Abweichung höchstens eine Stufe), in Bewegung bis ~1,7× gestreckt
+    const abw = this.ks ? Math.abs(Math.log2(v.s / this.ks)) : Infinity;
+    if (abw > (ruhig ? 1 / STUFEN_JE_VERDOPPLUNG : 0.75)) this.ks = stufe(v.s);
     const ks = this.ks;
+    if (!ruhig) this.ruhigSeit = 0;
+    else if (!this.ruhigSeit) this.ruhigSeit = start;
 
     // Die Übersicht gibt es immer – das erste Mal sofort, danach in Ruhe neu, wenn sie nicht mehr passt
     const u = this.uebersicht;
     const uebersichtAlt = !u || u.stand !== this.stand || u.dpr !== dpr || Math.abs(Math.log2(u.s / uebersicht.s)) > 0.5;
     if (!u) this.uebersichtBauen(uebersicht);
 
-    // Gebrauchte Kacheln: die sichtbaren, in Ruhe zusätzlich ein Ring drumherum (für das nächste Verschieben)
+    // Gebrauchte Kacheln: die sichtbaren, nach kurzer Ruhe zusätzlich ein Ring drumherum (fürs nächste Verschieben)
     const T = KACHEL / ks;
     const x0 = v.cx - w / 2 / v.s, x1 = v.cx + w / 2 / v.s;
     const y0 = v.cy - h / 2 / v.s, y1 = v.cy + h / 2 / v.s;
-    const ring = ruhig ? 1 : 0;
+    const ringSpaeter = ruhig && start - this.ruhigSeit < RING_NACH;
+    const ring = ruhig && !ringSpaeter ? 1 : 0;
     const vi0 = Math.floor(x0 / T), vi1 = Math.floor(x1 / T), vj0 = Math.floor(y0 / T), vj1 = Math.floor(y1 / T);
     const fehlend = [];
     let sichtbarFehlt = false;
@@ -176,7 +199,7 @@ export class Kacheln {
 
     this.aufraeumen();
     Object.assign(this.statistik, { zeigen: performance.now() - start, kachelZeit: this.kachelZeit, anzahl: this.kacheln.size });
-    return nochOffen || uebersichtOffen;
+    return nochOffen || uebersichtOffen || ringSpaeter;
   }
 
   schluessel(s, i, j) {
