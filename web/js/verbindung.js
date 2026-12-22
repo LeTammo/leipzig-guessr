@@ -9,7 +9,8 @@
  *   abgeben(code, antwort)   → { antwort, stand } oder null (wird nachgereicht)
  *   abonnieren(code, beiStand, beiVerbindung, { zuschauen }) → Funktion zum Abmelden
  *                            (zuschauen: ohne beizutreten und ohne als anwesend zu zählen)
- *   meineRunden()            → [{ code, beitritt, zuletzt, beantwortet, punkte, spieler, fragen, anwesend: [Namen] }]
+ *   meineRunden(alle)        → [{ code, beitritt, zuletzt, beantwortet, punkte, spieler, platz, fragen, anwesend: [Namen] }]
+ *                              neueste zuerst, ohne `alle` nur die letzten 20
  *                              (zuletzt: letzte eigene Antwort, sonst Beitritt)
  *
  * stand = { anzahl, spieler: [{ id, name, beitritt, beantwortet, punkte, ich, anwesend, verlassen }],
@@ -19,7 +20,7 @@ import { neueRunde, frageSchluessel, frageAusSchluessel } from "./spiel.js";
 
 const AUSSTEHEND = "leipzig-spiel-ausstehend"; // Antworten, die der Server noch nicht bestätigt hat
 const LOKAL = "leipzig-spiel-runden";           // Runden im lokalen Modus
-const LOKALE_RUNDEN_MAX = 60;
+const LOKALE_RUNDEN_MAX = 500;
 
 function lesen(schluessel, standard) {
   try {
@@ -164,8 +165,8 @@ class ServerVerbindung {
     return () => quelle.close();
   }
 
-  async meineRunden() {
-    return (await this.anfrage("GET", "api/meine-runden")).runden;
+  async meineRunden(alle = false) {
+    return (await this.anfrage("GET", `api/meine-runden${alle ? "?alle=1" : ""}`)).runden;
   }
 }
 
@@ -229,15 +230,14 @@ class LokaleVerbindung {
     return () => {};
   }
 
-  async meineRunden() {
-    const alle = this.runden();
-    return Object.entries(alle)
+  async meineRunden(alle = false) {
+    return Object.entries(this.runden())
       .map(([code, r]) => ({
-        code, beitritt: r.beitritt, beantwortet: r.antworten.length, spieler: 1, fragen: r.schluessel.length,
+        code, beitritt: r.beitritt, beantwortet: r.antworten.length, spieler: 1, platz: 1, fragen: r.schluessel.length,
         zuletzt: Math.max(r.beitritt, ...r.antworten.map((a) => a.zeit || 0)),
         punkte: r.antworten.reduce((s, a) => s + a.punkte, 0),
       }))
       .sort((a, b) => b.beitritt - a.beitritt)
-      .slice(0, 20);
+      .slice(0, alle ? undefined : 20);
   }
 }

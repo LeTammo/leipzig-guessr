@@ -1,10 +1,11 @@
-import { STARTTEXT, PUNKTE, FRAGETYPEN } from "./config.js";
+import { STARTTEXT, PUNKTE, FRAGETYPEN, LAENGEN, NAHVERKEHR } from "./config.js";
 import { ladeDaten } from "./daten.js";
 import { Karte } from "./karte.js";
-import { zufallsRunde, merkeRunde, auswerten, ortsteilBei, strasseBei } from "./spiel.js";
-import { rundeAusLink, rundeAusCode, linkSuche, tagesrunde, tagText } from "./link.js";
+import { zufallsRunde, merkeRunde, auswerten, ortsteilBei, strasseBei, rundenVorschau, laengenGrenzen, punkteRegel } from "./spiel.js";
+import { bereichText } from "./laenge.js";
+import { rundeAusLink, rundeAusCode, linkSuche, tagesrunde, tagText, einschraenkungen } from "./link.js";
 import { naechsterPunkt, abstandZuRahmen, punktInRingen, formatEntfernung } from "./geometrie.js";
-import { ladeEinstellungen, verbindeFormular, ebenenOffen } from "./einstellungen.js";
+import { ladeEinstellungen, speichere, verbindeFormular, ebenenOffen } from "./einstellungen.js";
 import { verbinden } from "./verbindung.js";
 import { nameBereinigen, spielerDarstellen, rangliste, spielerStatus, satz, namensliste } from "./spieler.js";
 
@@ -39,7 +40,7 @@ function ladeText(text, fehler = false) {
 let ergebnisse = [];   // je beantworteter Frage (Index wie in `runde`): { frage, richtig, punkte, abstand, klick, naechster, entfernungText }
 let nr = 0;            // Index der aktuellen Frage in `runde`
 let punkte = 0;
-let zustand = "laden"; // laden | start | frage | antwort | ende
+let zustand = "laden"; // laden | start | verlauf | frage | antwort | ende
 let tipp = null;       // gesetzt, aber noch nicht abgegeben: { x, y, massstab }
 
 // Mehrspieler
@@ -107,17 +108,103 @@ $("fragetypen-liste").replaceChildren(...FRAGETYPEN.map((ft) => {
   input.type = "checkbox";
   input.name = `typ-${ft.schluessel}`;
   const span = document.createElement("span");
-  span.textContent = ft.name;
+  const anzahl = element("small");
+  anzahl.id = `anzahl-${ft.schluessel}`;
+  span.append(ft.name, anzahl);
   label.append(input, span);
   return label;
 }));
-verbindeFormular($("rundenwahl"), einst, einstellungenGeaendert);
+verbindeFormular($("rundenwahl"), einst, rundenwahlZeigen);
+$("rundenwahl").elements.fragen.addEventListener("input", (ev) => rundenwahlZeigen({ ...einst, fragen: Number(ev.target.value) }));
+
+// Nahverkehr: welche Arten gefragt werden
+$("nahverkehr-arten").replaceChildren(...Object.entries(NAHVERKEHR).map(([art, name]) => {
+  const label = element("label"), input = element("input"), span = element("span", "", name);
+  input.type = "checkbox";
+  input.checked = einst.nahverkehr[art];
+  input.addEventListener("change", () => {
+    einst.nahverkehr[art] = input.checked;
+    // mindestens eine Art bleibt
+    if (!Object.values(einst.nahverkehr).some(Boolean)) einst.nahverkehr[art] = input.checked = true;
+    speichere(einst);
+    rundenwahlZeigen();
+  });
+  label.append(input, span);
+  return label;
+}));
+
+// Längenfilter: je Fragetyp zwei Regler übereinander, von und bis (Stufen aus LAENGEN)
+const LAENGEN_TITEL = { strasse: "Länge der Straßen", gewaesser: "Länge der Gewässer" };
+const laengenGrenzwerte = {}; // Fragetyp → [kürzeste, längste] in Metern
+$("laengen-filter").replaceChildren(...Object.keys(LAENGEN).map((typ) => {
+  const ende = LAENGEN[typ].length - 1;
+  const feld = element("fieldset", "laenge");
+  feld.id = `laenge-${typ}`;
+  const legende = element("legend", "", `${LAENGEN_TITEL[typ]}: `);
+  legende.append(element("output"));
+  const spur = element("div", "doppelregler");
+  const regler = ["mindestens", "höchstens"].map((name, i) => {
+    const r = element("input");
+    r.type = "range";
+    r.min = 0;
+    r.max = ende;
+    r.value = einst.laengen[typ][i];
+    r.setAttribute("aria-label", `${LAENGEN_TITEL[typ]}, ${name}`);
+    r.addEventListener("input", () => {
+      // Die Regler können sich nicht überholen, mindestens eine Stufe bleibt dazwischen
+      const andere = einst.laengen[typ][1 - i];
+      const wert = i ? Math.max(Number(r.value), andere + 1) : Math.min(Number(r.value), andere - 1);
+      r.value = wert;
+      einst.laengen[typ][i] = wert;
+      rundenwahlZeigen();
+    });
+    r.addEventListener("change", () => speichere(einst));
+    return r;
+  });
+  spur.append(...regler);
+  feld.append(legende, spur);
+  return feld;
+}));
+
+rundenwahlZeigen();
+
+/** Rundenwahl auffrischen: Anzahl je Fragetyp, Filter und ob es genug Fragen gibt. */
+function rundenwahlZeigen(e = einst) {
+  $("nahverkehr-filter").hidden = !e.typen.linie;
+  for (const typ of Object.keys(LAENGEN)) {
+    const [von, bis] = e.laengen[typ], ende = LAENGEN[typ].length - 1;
+    const feld = $(`laenge-${typ}`);
+    feld.hidden = !e.typen[typ];
+    const text = bereichText(typ, [von, bis], laengenGrenzwerte[typ] || [0, 0]);
+    feld.querySelector("output").textContent = laengenGrenzwerte[typ] ? text : "";
+    feld.querySelector(".doppelregler").style.cssText = `--von:${von / ende};--bis:${bis / ende}`;
+    feld.querySelectorAll("input").forEach((r, i) => {
+      r.setAttribute("aria-valuetext", bereichText(typ, i ? [0, bis] : [von, ende], laengenGrenzwerte[typ]));
+      // Liegen beide am rechten Rand, muss der linke Regler oben liegen, sonst ließe er sich nicht mehr greifen
+      if (!i) r.style.zIndex = von > ende / 2 ? 2 : "";
+    });
+  }
+  if (!daten) return;
+  const v = rundenVorschau(daten, e);
+  for (const { schluessel: t } of FRAGETYPEN) $(`anzahl-${t}`).textContent = zahl(v.verfuegbar[t]);
+  const hinweis = $("runden-hinweis");
+  hinweis.hidden = v.gesamt >= e.fragen;
+  hinweis.textContent = !v.gesamt ? "Dazu gibt es keine Fragen. Wähle einen größeren Längenbereich oder weitere Fragetypen."
+    : `Dazu gibt es nur ${v.gesamt === 1 ? "eine Frage" : `${v.gesamt} Fragen`}, die Runde wird also kürzer.`;
+  $("eigene").disabled = !v.gesamt || !verbindung;
+}
 $("rundenwahl").addEventListener("submit", (ev) => ev.preventDefault());
 
 // Handy-Ansicht: gleiche Bedingung wie der Handy-Abschnitt in style.css
 const handy = matchMedia("(max-width: 700px), (max-height: 500px) and (pointer: coarse)");
 
 verbindeFormular($("ebenen-liste"), einst, einstellungenGeaendert);
+$("leistung").value = einst.leistung;
+$("leistung").addEventListener("change", (ev) => {
+  einst.leistung = ev.target.value;
+  speichere(einst);
+  einstellungenGeaendert();
+});
 function ebenenZeigen(offen) {
   $("ebenen-liste").hidden = !offen;
   $("ebenen-knopf").setAttribute("aria-expanded", String(offen));
@@ -177,13 +264,14 @@ function einstellungenGeaendert() {
     ladeText("Karte wird geladen …");
     const verbindungLaden = verbinden();
     daten = await ladeDaten((anteil) => ladeText(`Karte wird geladen … ${Math.round(anteil * 100)} %`));
-    karte = new Karte($("karte"), daten);
+    karte = new Karte($("karte"), daten, einst.leistung);
     karte.beiKlick = klick;
     karte.beiDoppeltipp = klickZuruecknehmen;
     einstellungenGeaendert();
     raenderSetzen();
     karte.gesamtansicht(false);
     quellenFuellen();
+    for (const typ of Object.keys(LAENGEN)) laengenGrenzwerte[typ] = laengenGrenzen(daten, typ);
     verbindung = await verbindungLaden;
     verbindung.beiAusstehend = ausstehendGeaendert;
     ladeText("");
@@ -196,10 +284,12 @@ function einstellungenGeaendert() {
   if (verbindung.modus === "server" && !verbindung.ich) await nameFragen(true);
   ichZeigen();
   $("los").disabled = false;
-  $("eigene").disabled = false;
+  rundenwahlZeigen();
   if (ausLink) {
     if (verbindung.hinweis) hinweisZeigen(verbindung.hinweis, 8000);
     rundeOeffnen(ausLink);
+  } else if (history.state?.verlauf) {
+    verlaufZeigen(true);
   } else {
     startseiteZeigen(false);
     if (linkUngueltig) hinweisZeigen("Diesen Runden-Link gibt es nicht.", 6000);
@@ -208,13 +298,12 @@ function einstellungenGeaendert() {
 
 $("los").addEventListener("click", () => rundeOeffnen(tagesrunde()));
 $("eigene").addEventListener("click", eigeneRunde);
-$("nochmal").addEventListener("click", () => startseiteZeigen());
+$("nochmal").addEventListener("click", () => (history.state?.ausVerlauf ? history.back() : startseiteZeigen()));
 $("teilen").addEventListener("click", teilen);
 $("weiter").addEventListener("click", weiter);
 $("abgeben").addEventListener("click", abgeben);
 $("kopf-nochmal").addEventListener("click", () => rundeInfo && rundeOeffnen(rundeInfo));
 $("kopf-start").addEventListener("click", () => startseiteZeigen());
-$("kopf-zurueck").addEventListener("click", () => startseiteZeigen());
 
 window.addEventListener("keydown", (ev) => {
   if (ev.target.closest("button, dialog, input")) return;
@@ -376,17 +465,28 @@ function liveStatus(verbunden) {
  * Zurück zur Startseite (Tagesrunde oder eigene Runde wählen). Eine Runde liegt im Verlauf über der
  * Startseite – dann geht es per history.back() zurück, und die Zurück-Geste tut dasselbe.
  */
-function startseiteZeigen(animiert = true, ausVerlauf = false) {
-  if (!ausVerlauf && history.state?.runde) return history.back(); // weiter in popstate
+function startseiteZeigen(animiert = true, perZurueck = false) {
+  // Unter einer Runde aus dem Verlauf liegt noch die Liste, darunter erst die Startseite (weiter in popstate)
+  if (!perZurueck && history.state?.runde) return history.go(history.state.ausVerlauf ? -2 : -1);
+  if (!perZurueck && history.state?.verlauf) return history.back();
+  if (!perZurueck) history.replaceState(null, "", location.pathname);
+  blattZeigen("start", animiert);
+  $("los").focus({ preventScroll: true });
+  rundenUebersichtLaden();
+  tagesrundeBeobachten();
+}
+
+/** Startseite oder Verlauf ins Titelblatt holen und die Runde dahinter verlassen. */
+function blattZeigen(id, animiert) {
   liveBeenden();
-  zustand = "start";
+  beobachtenBeenden();
+  oeffnenNr++; // eine Runde, die noch lädt, soll nicht mehr aufgehen
+  zustand = id;
   rundeInfo = null;
   schreiben(ANSICHT, null);
-  if (!ausVerlauf) history.replaceState(null, "", location.pathname);
   document.body.classList.remove("karten-ansicht");
   document.body.classList.add("blatt-offen");
-  for (const id of ["ende", "kopf", "stand", "rueckmeldung", "kopf-knoepfe"]) $(id).hidden = true;
-  $("start").hidden = false;
+  for (const k of ["start", "verlauf", "ende", "kopf", "stand", "rueckmeldung", "kopf-knoepfe"]) $(k).hidden = k !== id;
   tippSetzen(null);
   $("blatt").scrollTop = 0;
   karte.setzeUebersicht(null);
@@ -395,9 +495,6 @@ function startseiteZeigen(animiert = true, ausVerlauf = false) {
   karte.setzeHoverModus({ typ: "alles" });
   raenderSetzen();
   karte.gesamtansicht(animiert);
-  $("los").focus({ preventScroll: true });
-  rundenUebersichtLaden();
-  tagesrundeBeobachten();
 }
 
 /*
@@ -461,27 +558,158 @@ async function rundenUebersichtLaden() {
   const offenBis = Date.now() - 3600_000;
   const liste = runden
     .filter((r) => r.code !== heute && rundeAusCode(r.code) && (r.beantwortet >= r.fragen || (r.zuletzt ?? r.beitritt) > offenBis))
-    .slice(0, 8);
-  $("meine-runden-bereich").hidden = !liste.length;
-  $("meine-runden").replaceChildren(...liste.map((r) => {
-    const info = rundeAusCode(r.code);
-    const fertig = r.beantwortet >= r.fragen;
-    const knopf = element("button", fertig ? "fertig" : "offen");
-    knopf.type = "button";
-    const was = element("span", "was", info.tag ? `Tagesrunde ${tagText(info.tag)}` : `Eigene Runde · ${info.opt.fragen} Fragen`);
-    const mit = r.anwesend?.length ? ` · ${satz(r.anwesend, "spielt")}` : r.spieler > 1 ? ` · ${r.spieler} Spieler` : "";
-    was.append(element("small", "", (fertig ? `${zahl(r.punkte)} Punkte` : `${r.beantwortet} von ${r.fragen} beantwortet`) + mit));
-    knopf.append(was, element("span", "status", fertig ? "Auswertung" : "Weiter"));
-    knopf.addEventListener("click", () => rundeOeffnen(info));
-    const li = element("li");
-    li.append(knopf);
-    return li;
+    .slice(0, 5);
+  $("meine-runden-bereich").hidden = !runden.length;
+  $("meine-runden").hidden = !liste.length;
+  $("meine-runden").replaceChildren(...liste.map((r) => rundenZeile(r)));
+}
+
+/** Eine Runde als Zeile (Startseite und Verlauf); `datum`: auch, wann sie gespielt wurde. */
+function rundenZeile(r, datum = false) {
+  const info = rundeAusCode(r.code);
+  const fertig = istFertig(r);
+  const knopf = element("button", fertig ? "fertig" : "offen");
+  knopf.type = "button";
+  const was = element("span", "was", info.tag ? `Tagesrunde ${tagText(info.tag)}` : `Eigene Runde · ${r.fragen} Fragen`);
+  const filter = Object.entries(info.opt.laengen || {})
+    .map(([t, bereich]) => `${FRAGETYPEN.find((ft) => ft.schluessel === t).name} ${bereichText(t, bereich)}`);
+  const arten = info.opt.nahverkehr;
+  if (arten) filter.push(`Nahverkehr: ${Object.keys(arten).filter((a) => arten[a]).map((a) => NAHVERKEHR[a]).join(", ")}`);
+  const unter = [
+    datum && new Date(r.zuletzt ?? r.beitritt).toLocaleDateString("de-DE", { day: "numeric", month: "short" }),
+    !fertig && `${r.beantwortet} von ${r.fragen} beantwortet`,
+    r.anwesend?.length ? satz(r.anwesend, "spielt")
+      : r.spieler > 1 && (fertig && r.platz ? `Platz ${r.platz} von ${r.spieler}` : `${r.spieler} Spieler`),
+    ...filter,
+  ].filter(Boolean);
+  if (unter.length) was.append(element("small", "", unter.join(" · ")));
+  const status = element("span", "status", fertig ? zahl(r.punkte) : "Weiterspielen");
+  if (fertig) status.append(element("small", "", ` / ${zahl(r.fragen * PUNKTE.max)}`));
+  knopf.append(was, status);
+  knopf.addEventListener("click", () => rundeOeffnen(info));
+  const li = element("li");
+  li.dataset.schluessel = r.code;
+  li.append(knopf);
+  return li;
+}
+const istFertig = (r) => r.beantwortet >= r.fragen;
+
+// ----------------------------------------------------------------- Verlauf
+const VERLAUF_SEITE = 40; // so viele Zeilen auf einmal
+const VERLAUF_FILTER = [
+  { name: "Alle", passt: () => true },
+  { name: "Tagesrunden", passt: (r) => r.code.startsWith("tag-") },
+  { name: "Eigene", passt: (r) => !r.code.startsWith("tag-") },
+  { name: "Offen", passt: (r) => !istFertig(r) },
+];
+let verlauf = null; // alle eigenen Runden, neueste zuerst
+let verlaufFilter = 0;
+let verlaufSichtbar = VERLAUF_SEITE;
+let verlaufScroll = 0;
+
+async function verlaufLaden() {
+  verlauf = (await verbindung.meineRunden(true)).filter((r) => r.fragen && rundeAusCode(r.code));
+}
+const verlaufGefiltert = () => (verlauf || []).filter(VERLAUF_FILTER[verlaufFilter].passt);
+
+/** Alle gespielten Runden. Liegt im Browserverlauf zwischen Startseite und Runde. */
+async function verlaufZeigen(perZurueck = false) {
+  if (!perZurueck) {
+    history.pushState({ verlauf: true }, "", location.pathname);
+    verlaufFilter = 0;
+    verlaufSichtbar = VERLAUF_SEITE;
+    verlaufScroll = 0;
+  }
+  blattZeigen("verlauf", false);
+  verlaufFuellen(); // beim Zurückkommen gleich die bekannte Liste an der alten Stelle
+  $("blatt").scrollTop = verlaufScroll;
+  if (!verlauf) $("verlauf-status").textContent = "Runden werden geladen …";
+  try {
+    await verlaufLaden();
+  } catch (e) {
+    console.warn(e);
+    if (zustand === "verlauf") $("verlauf-status").textContent = "Die Runden konnten nicht geladen werden. Bitte später nochmal versuchen.";
+    return;
+  }
+  if (zustand === "verlauf") verlaufFuellen();
+}
+
+function verlaufFuellen() {
+  const alle = verlauf || [];
+  const beantwortet = alle.reduce((s, r) => s + r.beantwortet, 0);
+  const fertige = alle.filter(istFertig);
+  const zahlen = [
+    ["Runden", zahl(fertige.length)],
+    ["Punkte je Frage", beantwortet ? Math.round(alle.reduce((s, r) => s + r.punkte, 0) / beantwortet) : "–"],
+    ["Beste Runde", fertige.length ? `${Math.round(Math.max(...fertige.map((r) => r.punkte / (r.fragen * PUNKTE.max))) * 100)} %` : "–"],
+  ];
+  $("verlauf-zahlen").hidden = !alle.length;
+  $("verlauf-zahlen").replaceChildren(...zahlen.map(([name, wert]) => {
+    const div = element("div");
+    div.append(element("dt", "", name), element("dd", "", wert));
+    return div;
   }));
+
+  $("verlauf-filter").hidden = !alle.length;
+  $("verlauf-filter").replaceChildren(...VERLAUF_FILTER.map((f, i) => {
+    const b = element("button", "", f.name);
+    b.type = "button";
+    b.append(element("small", "", zahl(alle.filter(f.passt).length)));
+    b.setAttribute("aria-pressed", String(i === verlaufFilter));
+    b.addEventListener("click", () => {
+      verlaufFilter = i;
+      verlaufSichtbar = VERLAUF_SEITE;
+      verlaufFuellen();
+      $("verlauf-filter").children[i].focus({ preventScroll: true });
+    });
+    return b;
+  }));
+
+  const liste = verlaufGefiltert();
+  $("verlauf-status").textContent = !verlauf ? "" : !alle.length ? "Du hast noch keine Runde gespielt."
+    : !liste.length ? "Hier ist noch nichts." : "";
+  // Nach Monaten gruppiert
+  const gruppen = [];
+  for (const r of liste.slice(0, verlaufSichtbar)) {
+    const monat = new Date(r.beitritt).toLocaleDateString("de-DE", { month: "long", year: "numeric" });
+    if (gruppen.at(-1)?.monat !== monat) gruppen.push({ monat, ul: element("ul", "runden-liste") });
+    gruppen.at(-1).ul.append(rundenZeile(r, true));
+  }
+  $("verlauf-liste").replaceChildren(...gruppen.flatMap((g) => [element("h2", "monat", g.monat), g.ul]));
+  $("verlauf-mehr").hidden = liste.length <= verlaufSichtbar;
+}
+
+$("verlauf-oeffnen").addEventListener("click", () => verlaufZeigen());
+$("verlauf-zurueck").addEventListener("click", () => startseiteZeigen());
+$("verlauf-mehr").addEventListener("click", () => {
+  verlaufSichtbar += VERLAUF_SEITE;
+  verlaufFuellen();
+});
+
+/** Auswertung einer Runde aus dem Verlauf: zur nächstälteren oder -neueren fertigen Runde blättern. */
+async function rundenBlaetternZeigen() {
+  const nav = $("runden-blaettern");
+  const ausVerlauf = !!history.state?.ausVerlauf;
+  $("nochmal").textContent = ausVerlauf ? "Zurück zu deinen Runden" : "Zur Startseite";
+  nav.hidden = true;
+  if (!ausVerlauf) return;
+  const code = rundeInfo.code;
+  if (!verlauf) await verlaufLaden().catch((e) => console.warn(e)); // nach dem Neuladen der Seite
+  if (zustand !== "ende" || rundeInfo?.code !== code) return;
+  const liste = verlaufGefiltert().filter(istFertig);
+  const i = liste.findIndex((r) => r.code === code);
+  if (i < 0 || liste.length < 2) return;
+  nav.hidden = false;
+  $("runde-position").textContent = `${i + 1} / ${liste.length}`;
+  for (const [id, ziel] of [["runde-aelter", liste[i + 1]], ["runde-neuer", liste[i - 1]]]) {
+    $(id).disabled = !ziel;
+    $(id).onclick = () => rundeOeffnen(rundeAusCode(ziel.code));
+  }
 }
 
 // ----------------------------------------------------------------- Runde
 function eigeneRunde() {
-  const opt = { fragen: einst.fragen, typen: { ...einst.typen } };
+  const opt = { fragen: einst.fragen, typen: { ...einst.typen }, ...einschraenkungen(einst) };
   const { code } = zufallsRunde(daten, opt);
   rundeOeffnen({ code, opt });
 }
@@ -500,18 +728,20 @@ async function rundeOeffnen(info) {
   const aufruf = ++oeffnenNr;
   liveBeenden();
   beobachtenBeenden();
+  if (zustand === "verlauf") verlaufScroll = $("blatt").scrollTop;
   zustand = "laden";
   rundeInfo = info;
   // Eigener Eintrag im Verlauf über der Startseite (auch beim Start aus einem Link), damit „Zurück“
   // zur Startseite führt; Runde neu laden oder wechseln ersetzt den Eintrag nur
   const adresse = location.pathname + linkSuche(info);
-  if (history.state?.runde) history.replaceState({ runde: info }, "", adresse);
+  const ausVerlauf = !!(history.state?.verlauf || history.state?.ausVerlauf);
+  if (history.state?.runde) history.replaceState({ runde: info, ausVerlauf }, "", adresse);
   else {
     if (ausLink && aufruf === 1) history.replaceState(null, "", location.pathname);
-    history.pushState({ runde: info }, "", adresse);
+    history.pushState({ runde: info, ausVerlauf }, "", adresse);
   }
   document.body.classList.remove("blatt-offen", "karten-ansicht");
-  for (const id of ["stand", "rueckmeldung", "kopf-knoepfe", "kopf-mitspieler"]) $(id).hidden = true;
+  for (const id of ["stand", "rueckmeldung", "kopf-knoepfe", "kopf-mitspieler", "frage-regel"]) $(id).hidden = true;
   $("kopf").hidden = false;
   $("frage-text").textContent = "Runde wird geladen …";
   $("frage-text").classList.remove("fehler");
@@ -573,6 +803,7 @@ function frageZeigen(i, gemerkt = null) {
   zustand = "frage";
   $("kopf").hidden = false;
   $("frage-text").textContent = f.text;
+  regelZeigen(f);
   $("frage-text").classList.remove("fehler");
   $("stand").hidden = false;
   $("stand-frage").textContent = nr + 1;
@@ -587,6 +818,12 @@ function frageZeigen(i, gemerkt = null) {
   if (gemerkt?.karte) karte.fliegeZu(gemerkt.karte, false);
   else karte.gesamtansicht();
   tippSetzen(gemerkt?.tipp || null);
+}
+
+/** Unter der Frage: wie es für diesen Fragetyp Punkte gibt. */
+function regelZeigen(f) {
+  $("frage-regel").textContent = punkteRegel(f);
+  $("frage-regel").hidden = false;
 }
 
 /** Ein Klick setzt nur den Tipp; erst „Antwort abgeben“ wertet ihn aus. */
@@ -652,6 +889,7 @@ function antwortZeigen(i, zoomen) {
   const e = ergebnisse[i];
   $("kopf").hidden = false;
   $("frage-text").textContent = e.frage.text;
+  regelZeigen(e.frage);
   $("stand").hidden = false;
   $("stand-frage").textContent = i + 1;
   karte.setzeHoverModus(null);
@@ -1087,7 +1325,7 @@ function platzierung() {
 function auswertungZeigen() {
   zustand = "ende";
   schreiben(ANSICHT, null);
-  for (const id of ["kopf", "stand", "rueckmeldung", "start"]) $(id).hidden = true;
+  for (const id of ["kopf", "stand", "rueckmeldung", "start", "verlauf"]) $(id).hidden = true;
   $("ende").hidden = false;
   tippSetzen(null);
   document.body.classList.add("blatt-offen");
@@ -1096,6 +1334,7 @@ function auswertungZeigen() {
   $("teilen").textContent = "Runde teilen";
   $("teilen-text").hidden = true;
   auswertungAktualisieren(false);
+  rundenBlaetternZeigen();
   raenderSetzen();
   uebersichtZeigen();
   $("blatt").scrollTop = 0;
@@ -1261,7 +1500,8 @@ window.addEventListener("popstate", () => {
   if (document.body.classList.contains("karten-ansicht")) return kartenAnsichtSchliessen();
   const st = history.state;
   if (st?.runde && rundeInfo?.code !== st.runde.code) rundeOeffnen(st.runde); // „Vor“ zurück in die Runde
-  else if (!st?.runde && !st?.karte && zustand !== "start" && karte) startseiteZeigen(true, true);
+  else if (st?.verlauf && zustand !== "verlauf" && karte) verlaufZeigen(true);
+  else if (!st && zustand !== "start" && karte) startseiteZeigen(true, true);
 });
 $("blaettern-zurueck").addEventListener("click", () => kartenAnsicht(ansichtNr ? ansichtNr - 1 : null));
 $("blaettern-vor").addEventListener("click", () => kartenAnsicht(ansichtNr === null ? 0 : ansichtNr + 1));

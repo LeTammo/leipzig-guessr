@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Speicher } from "../server/speicher.mjs";
 import { spielServer } from "../server/app.mjs";
 import { frageSchluessel, frageAusSchluessel, frageFuer } from "../web/js/spiel.js";
@@ -26,7 +27,7 @@ let verzeichnis, speicher, server, basis;
 before(async () => {
   verzeichnis = mkdtempSync(join(tmpdir(), "leipzig-spiel-"));
   speicher = new Speicher(join(verzeichnis, "test.db"));
-  server = spielServer({ daten: testDaten(), speicher, web: new URL("../web", import.meta.url).pathname, gnadenfrist: 150 });
+  server = spielServer({ daten: testDaten(), speicher, web: fileURLToPath(new URL("../web", import.meta.url)), gnadenfrist: 150 });
   await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
   basis = `http://127.0.0.1:${server.address().port}/`;
 });
@@ -346,4 +347,34 @@ test("Alte Datenbank (ein Token je Spieler, doppelte Namen) wird übernommen", (
   const nochmal = new Speicher(pfad);
   assert.equal(nochmal.spielerMitName("max (2)").id, "b");
   nochmal.schliessen();
+});
+
+test("Verlauf: ohne Angabe die letzten 20 Runden, mit alle=1 sämtliche samt Platz", async () => {
+  const vera = await spieler("Vera");
+  const max = await spieler("Max V");
+  const codes = Array.from({ length: 25 }, (_, i) => `tag-2025-03-${String(i + 1).padStart(2, "0")}`);
+  for (const code of codes) await vera.anfrage("POST", `api/runden/${code}`);
+  const { fragen } = (await max.anfrage("POST", `api/runden/${codes[0]}`)).daten;
+  const ziel = ort(fragen[0]);
+  await max.anfrage("POST", `api/runden/${codes[0]}/antworten`, { nr: 0, x: ziel.x, y: ziel.y, massstab: 0.5 });
+  await vera.anfrage("POST", `api/runden/${codes[0]}/antworten`, { nr: 0, x: ziel.x + 2000, y: ziel.y, massstab: 0.5 });
+
+  assert.equal((await vera.anfrage("GET", "api/meine-runden")).daten.runden.length, 20);
+  const { runden } = (await vera.anfrage("GET", "api/meine-runden?alle=1")).daten;
+  assert.equal(runden.length, 25);
+  const erste = runden.find((r) => r.code === codes[0]);
+  assert.deepEqual([erste.platz, erste.spieler, erste.beantwortet, erste.fragen], [2, 2, 1, 10]);
+  assert.equal((await max.anfrage("GET", "api/meine-runden?alle=1")).daten.runden[0].platz, 1);
+});
+
+test("Textdateien werden komprimiert ausgeliefert", async () => {
+  const laden = (art) => fetch(`${basis}js/spiel.js`, { headers: { "Accept-Encoding": art } });
+  const roh = await laden("identity");
+  assert.equal(roh.headers.get("content-encoding"), null);
+  const text = await roh.text();
+  for (const art of ["br", "gzip"]) {
+    const r = await laden(art);
+    assert.equal(r.headers.get("content-encoding"), art);
+    assert.equal(await r.text(), text);
+  }
 });

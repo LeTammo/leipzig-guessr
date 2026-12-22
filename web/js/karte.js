@@ -4,6 +4,7 @@
  */
 import { Treffersuche } from "./hover.js";
 import { Kacheln } from "./kacheln.js";
+import { leistungsprofil } from "./profil.js";
 
 export const FARBEN = {
   hintergrund: "#e7eaee",   // außerhalb der Stadt
@@ -377,7 +378,7 @@ function pinMalen(ctx, x, y, farbe, nummer) {
 }
 
 export class Karte {
-  constructor(canvas, daten) {
+  constructor(canvas, daten, leistung = "auto") {
     this.canvas = canvas;
     // Bewusst die normale Canvas (nicht alpha: false): Auf manchen Android-Geräten zeigten sich mit der
     // undurchsichtigen Variante Streifen mit fremdem Bildinhalt
@@ -396,7 +397,8 @@ export class Karte {
     this.schild.className = "karten-schild";
     this.schild.hidden = true;
     document.body.append(this.schild);
-    this.kacheln = new Kacheln((ctx, v, w, h) => this.ebenenZeichnen(ctx, v, w, h), FARBEN.hintergrund);
+    this.kacheln = new Kacheln((ctx, v, w, h) => this.ebenenZeichnen(ctx, v, w, h), FARBEN.hintergrund, leistungsprofil(leistung));
+    this.kacheln.setzeGebiet(daten.meta.rahmen, daten.meta.stadtRahmen || daten.meta.rahmen);
     if (/[?&]debug\b/.test(location.search)) this.messungStarten();
     // Klassen am body (Blatt offen, Kartenansicht) entscheiden, ob die Karte verdeckt ist
     new MutationObserver(() => this.verdecktPruefen()).observe(document.body, { attributes: true, attributeFilter: ["class"] });
@@ -472,13 +474,37 @@ export class Karte {
     const ebenen = Object.values(e).filter((x) => x instanceof Ebene);
     const offen = DETAILSTUFEN.map((_, i) => i).reverse().flatMap((i) => ebenen.map((x) => () => x.kacheln(i)));
     // Während Gesten und Animationen Pause: die Bilder gehen vor
-    const weiter = () => offen.length && leerlauf(() => {
+    const weiter = () => leerlauf(() => {
       if (!this.ruhig) return setTimeout(weiter, 200);
       const t = performance.now();
       while (offen.length && performance.now() - t < 6) offen.shift()();
-      weiter();
+      if (offen.length) return weiter();
+      this.vorratBereit = true;
+      this.vorratStarten();
     });
     weiter();
+    this.leerlauf = leerlauf;
+  }
+
+  /** Die ganze Karte im Leerlauf vorzeichnen (nur wenn das Leistungsprofil Speicher dafür vorsieht). */
+  vorratStarten() {
+    if (!this.vorratBereit || this.vorratLaeuft || !this.kacheln.vorratStufen.length) return;
+    this.vorratLaeuft = true;
+    const weiter = () => this.leerlauf(() => {
+      if (!this.ruhig || this.verdeckt || this.zeichnenGeplant) return setTimeout(weiter, 100);
+      if (this.kacheln.vorratBauen(8)) return weiter();
+      this.vorratLaeuft = false;
+    });
+    weiter();
+  }
+
+  /** Leistung: „auto“, „voll“ (ganze Karte vorzeichnen) oder „sparsam“. */
+  setzeLeistung(wahl) {
+    const profil = leistungsprofil(wahl);
+    if (profil.name === this.kacheln.profil.name) return;
+    this.kacheln.setzeProfil(profil);
+    this.vorratStarten();
+    this.zeichnen();
   }
 
   // ------------------------------------------------------------- Ansicht
@@ -492,6 +518,7 @@ export class Karte {
     this.canvas.height = Math.round(r.height * this.dpr);
     this.kacheln.setzeDichte(this.dpr);
     this.kacheln.setzeGroesse(this.w, this.h);
+    this.vorratStarten();
     this.verdecktPruefen();
     // Sofort neu zeichnen: Das Ändern der Canvas-Größe hat das Bild gelöscht
     if (this.ansicht) this.jetztZeichnen();
@@ -907,9 +934,14 @@ export class Karte {
 
   /** Sichtbare Ebenen ändern, z. B. { ortsteilgrenzen: false }. */
   setzeOptionen(o) {
+    this.setzeLeistung(o.leistung);
+    // Nur neu zeichnen, wenn sich eine Ebene geändert hat (o enthält auch die Rundenwahl)
+    const anders = Object.keys(o).some((k) => typeof o[k] === "boolean" && o[k] !== this.optionen[k]);
     Object.assign(this.optionen, o);
+    if (!anders) return;
     this.hover = null;
     this.kacheln.veralten();
+    this.vorratStarten();
     this.zeichnen();
   }
 
@@ -1045,6 +1077,7 @@ export class Karte {
       `${(m.bilder / sek).toFixed(0)} Bilder/s · längste Pause ${m.pause.toFixed(0)} ms`,
       `Bild Ø ${(m.summe / m.bilder).toFixed(1)} ms · max ${m.max.toFixed(1)} ms`,
       `Kachel Ø ${st.kachelZeit.toFixed(1)} ms · neu ${((st.gebaut - m.gebaut) / sek).toFixed(0)}/s · ${st.anzahl} im Speicher`,
+      `Profil ${this.kacheln.profil.name} · Vorrat ${st.vorrat}${this.vorratLaeuft ? " …" : ""}`,
       `Maßstab ${this.ansicht.s.toFixed(3)} · dpr ${this.dpr} · ${this.w}×${this.h}`,
       ...(m.gpu ? [m.gpu] : []),
     ].join("\n");

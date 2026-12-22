@@ -13,7 +13,8 @@
  *   GET  /api/ich                         → { ich: { id, name } | null }
  *   PUT  /api/ich   { name, uebernehmen? } → { ich }             (anlegen, umbenennen oder als
  *                                           vorhandener Spieler weiterspielen, siehe unten)
- *   GET  /api/meine-runden                → { runden: [...] }
+ *   GET  /api/meine-runden                → { runden: [...] }     (die letzten 20)
+ *   GET  /api/meine-runden?alle=1         → { runden: [...] }     (der ganze Verlauf)
  *   POST /api/runden/:code                → { code, fragen: [Schlüssel | null], stand }   (beitreten)
  *   GET  /api/runden/:code/stand          → stand
  *   POST /api/runden/:code/antworten { nr, x, y, massstab } → { antwort, neu, stand }
@@ -27,9 +28,11 @@ import { createServer } from "node:http";
 import { createHash, randomBytes } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
+import { brotliCompress, gzip, constants as zlib } from "node:zlib";
+import { promisify } from "node:util";
 import { join, extname, resolve, sep } from "node:path";
 import { rundeAusCode, heute } from "../web/js/link.js";
-import { neueRunde, frageSchluessel, frageAusSchluessel, auswerten } from "../web/js/spiel.js";
+import { neueRunde, frageSchluessel, frageAusSchluessel, frageVorhanden, auswerten } from "../web/js/spiel.js";
 import { nameBereinigen } from "../web/js/spieler.js";
 
 const COOKIE = "leipzig_spiel";
@@ -55,6 +58,10 @@ const MIME = {
   ".txt": "text/plain; charset=utf-8",
   ".webmanifest": "application/manifest+json",
 };
+
+// Textdateien gehen komprimiert über die Leitung (die Spieldaten sind schon gepackt)
+const KOMPRIMIEREN = new Set([".html", ".js", ".mjs", ".css", ".json", ".svg", ".txt", ".webmanifest"]);
+const br = promisify(brotliCompress), gz = promisify(gzip);
 
 class Fehler extends Error {
   constructor(status, text) {
@@ -114,6 +121,7 @@ export function spielServer({ daten, speicher, web, vertraueProxy = false, gnade
   const webPfad = resolve(web);
   const abos = new Map(); // Rundencode → Set({ res, spieler })
   const rundenCache = new Map(); // Rundencode → { schluessel, fragen }
+  const komprimiert = new Map(); // "Pfad br|gzip" → { etag, inhalt }
   const neuAnlagen = new Map(); // IP → [Zeitpunkte]
   // Anwesenheit, Schlüssel "Rundencode Spieler-ID"
   const verbindungen = new Map(); // → Zahl offener Live-Verbindungen
@@ -343,8 +351,9 @@ export function spielServer({ daten, speicher, web, vertraueProxy = false, gnade
 
     if (pfad === "/api/meine-runden" && m === "GET") {
       const s = brauchtSpieler(req);
-      const runden = speicher.meineRunden(s.id).map((r) => ({
-        ...r, fragen: r.fragen.filter((k) => frageAusSchluessel(daten, k)).length,
+      const alle = new URL(req.url, "http://x").searchParams.get("alle") === "1";
+      const runden = speicher.meineRunden(s.id, alle ? -1 : undefined).map((r) => ({
+        ...r, fragen: r.fragen.filter((k) => frageVorhanden(daten, k)).length,
         // Namen der Mitspieler, die die Runde gerade offen haben
         anwesend: abos.has(r.code)
           ? speicher.teilnehmer(r.code).filter((t) => t.id !== s.id && anwesend(r.code, t.id)).map((t) => t.name)
@@ -427,6 +436,19 @@ export function spielServer({ daten, speicher, web, vertraueProxy = false, gnade
     if (req.headers["if-none-match"] === etag) {
       res.writeHead(304, kopf);
       return res.end();
+    }
+    const art = KOMPRIMIEREN.has(endung) && ["br", "gzip"].find((a) => new RegExp(`\\b${a}\\b`).test(req.headers["accept-encoding"] || ""));
+    if (KOMPRIMIEREN.has(endung)) kopf.Vary = "Accept-Encoding";
+    if (art) {
+      const k = `${voll} ${art}`;
+      let fertig = komprimiert.get(k);
+      if (fertig?.etag !== etag) {
+        const roh = seite ? Buffer.from(seite) : await readFile(voll);
+        const inhalt = art === "br" ? await br(roh, { params: { [zlib.BROTLI_PARAM_QUALITY]: 9 } }) : await gz(roh);
+        komprimiert.set(k, (fertig = { etag, inhalt }));
+      }
+      res.writeHead(200, { ...kopf, "Content-Encoding": art, "Content-Length": fertig.inhalt.length });
+      return res.end(req.method === "HEAD" ? undefined : fertig.inhalt);
     }
     res.writeHead(200, { ...kopf, "Content-Length": seite ? Buffer.byteLength(seite) : info.size });
     if (req.method === "HEAD") return res.end();

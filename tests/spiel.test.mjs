@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ARTEN, FRAGETYPEN, STANDARD, PUNKTE } from "../web/js/config.js";
+import { ARTEN, FRAGETYPEN, LAENGEN, STANDARD, PUNKTE } from "../web/js/config.js";
 import { fragetext, fragetypDerKategorie, ebeneDerKategorie } from "../web/js/arten.js";
-import { frageFuer, verteilung, auswerten, neueRunde } from "../web/js/spiel.js";
+import { frageFuer, verteilung, auswerten, neueRunde, rundenVorschau, punkteRegel } from "../web/js/spiel.js";
 import { rundeAusLink, linkSuche, tagesrunde, neuerCode, einstellungenAus } from "../web/js/link.js";
+import { laengeVon, bereichText } from "../web/js/laenge.js";
 
 test("Fragetext mit Begriff, außer er steht schon im Namen", () => {
   assert.equal(fragetext("Park", "Rosental"), "Wo liegt der Park „Rosental“?");
@@ -148,5 +149,80 @@ test("Link: Der Code enthält Fragenzahl und Fragetypen", () => {
 
   for (const falsch of ["", "?runde=k3f9a2", "?runde=aaaaaaaaa", "?runde=999999999", "?runde=ABCDEFGHJ", "?runde=<script>"]) {
     assert.equal(rundeAusLink(falsch), null, falsch);
+  }
+});
+
+test("Länge: parallele Fahrbahnen zählen einmal, Seen nach Ausdehnung", () => {
+  assert.equal(laengeVon({ geom: [[0, 0, 1000, 0]] }), 1000);
+  const zweiFahrbahnen = laengeVon({ geom: [[0, 0, 1000, 0], [1000, 15, 0, 15]] });
+  assert.ok(Math.abs(zweiFahrbahnen - 1000) < 30, String(zweiFahrbahnen));
+  const verlaengert = laengeVon({ geom: [[0, 0, 1000, 0], [1000, 0, 1500, 0]] });
+  assert.ok(Math.abs(verlaengert - 1500) < 30, String(verlaengert));
+  assert.equal(laengeVon({ geomtyp: "flaeche", geom: [[0, 0, 300, 0, 300, 400, 0, 400]] }), 500);
+});
+
+test("Längenfilter: nur passende Straßen, Anzahl je Fragetyp, Link enthält ihn", () => {
+  const strassen = Array.from({ length: 30 }, (_, i) => ({
+    id: i, name: `Weg ${i}`, frage: true, schwierigkeit: 1 + (i % 3), geom: [[0, i * 500, (i + 1) * 100, i * 500]],
+  }));
+  const daten = { orte: [], ortsteile: [], strassen, haltestellen: [], linien: [] };
+  const typen = Object.fromEntries(FRAGETYPEN.map((t) => [t.schluessel, t.schluessel === "strasse"]));
+  const [von, bis] = [LAENGEN.strasse.indexOf(500), LAENGEN.strasse.indexOf(1000)];
+  const opt = { fragen: 5, typen, laengen: { strasse: [von, bis] } };
+  const code = neuerCode(opt);
+  assert.match(code, /^[a-z2-9]{14}$/);
+  assert.deepEqual(rundeAusLink(linkSuche({ code, opt })), { code, opt });
+  const runde = neueRunde(daten, opt, code);
+  assert.equal(runde.length, 5);
+  assert.ok(runde.every((f) => laengeVon(f.el) >= 500 && laengeVon(f.el) <= 1000));
+
+  const v = rundenVorschau(daten, { ...opt, fragen: 10 });
+  assert.equal(v.verfuegbar.strasse, 6);
+  assert.equal(v.gesamt, 6);
+  assert.equal(rundenVorschau(daten, { fragen: 10, typen }).verfuegbar.strasse, 30);
+  assert.equal(bereichText("strasse", [von, bis]), "500 m bis 1 km");
+
+  // Voller Bereich oder abgewählter Typ: gewöhnlicher kurzer Code
+  assert.equal(neuerCode({ ...opt, laengen: { strasse: [0, LAENGEN.strasse.length - 1] } }).length, 9);
+  assert.equal(neuerCode({ ...opt, laengen: { gewaesser: [2, 5] } }).length, 9);
+  // Von über Bis, kein echter Filter, falsche Länge
+  for (const ende of ["baaah", "a7ash", "ab", "a7as"]) assert.equal(einstellungenAus(code.slice(0, 9) + ende), null, ende);
+});
+
+test("Stufen des Längenfilters passen in ein Zeichen und steigen an", () => {
+  for (const stufen of Object.values(LAENGEN)) {
+    assert.ok(stufen.length <= 31);
+    assert.ok(stufen.every((m, i) => !i || m > stufen[i - 1]));
+  }
+});
+
+test("Nahverkehr: nur gewählte Arten, Link enthält sie", () => {
+  const linien = ["tram", "bus", "sbahn"].flatMap((art) => Array.from({ length: 6 }, (_, i) => (
+    { id: `${art}${i}`, art, ref: `${art}${i}`, schwierigkeit: 1, geom: [[0, i, 1000, i]] })));
+  const daten = { orte: [], ortsteile: [], strassen: [], haltestellen: [], linien };
+  const typen = Object.fromEntries(FRAGETYPEN.map((t) => [t.schluessel, t.schluessel === "linie"]));
+  const opt = { fragen: 5, typen, nahverkehr: { tram: true, bus: false, sbahn: false } };
+  const code = neuerCode(opt);
+  assert.deepEqual(einstellungenAus(code), opt);
+  assert.ok(neueRunde(daten, opt, code).every((f) => f.el.art === "tram"));
+  assert.equal(rundenVorschau(daten, opt).verfuegbar.linie, 6);
+  assert.equal(neuerCode({ ...opt, nahverkehr: { tram: true, bus: true, sbahn: true } }).length, 9);
+});
+
+test("Punkteregel nennt Toleranz und Nullgrenze", () => {
+  const strasse = frageFuer("strasse", { name: "Brühl", geom: [[0, 0, 300, 0]] });
+  assert.match(punkteRegel(strasse), /^Bis 35 m gibt es 100 Punkte, ab ca\. \d+ km keine Punkte\.$/);
+  assert.match(punkteRegel(frageFuer("ortsteil", { name: "Test", geom: quadrat })), /^Im Gebiet gibt es 100 Punkte, ab ca/);
+});
+
+test("Weit daneben: ab 4 km keine Punkte, keine Kleckerbeträge", () => {
+  const strasse = frageFuer("strasse", { name: "Brühl", geom: [[0, 0, 300, 0]] });
+  let vorher = 100;
+  for (let m = 0; m <= 10000; m += 50) {
+    const { punkte } = auswerten(strasse, 150, m, 1);
+    assert.ok(punkte <= vorher, `${m} m: ${punkte} nach ${vorher}`);
+    assert.ok(punkte === 0 || punkte >= 6, `${m} m: ${punkte}`);
+    if (m >= 4000) assert.equal(punkte, 0);
+    vorher = punkte;
   }
 });

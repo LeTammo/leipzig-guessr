@@ -21,17 +21,20 @@
   <meta name="description" content="Wie gut kennst du Leipzig?">
   <link rel="stylesheet" href="css/style.css">
   <script type="module" src="js/main.js"></script>
+  <link rel="preload" href="data/leipzig.json.gz" as="fetch" crossorigin>
   <!-- Alle Module gleich mitladen statt Ebene für Ebene (main → karte → hover → spiel → …) -->
   <link rel="modulepreload" href="js/config.js">
   <link rel="modulepreload" href="js/arten.js">
   <link rel="modulepreload" href="js/geometrie.js">
   <link rel="modulepreload" href="js/spiel.js">
   <link rel="modulepreload" href="js/link.js">
+  <link rel="modulepreload" href="js/laenge.js">
   <link rel="modulepreload" href="js/daten.js">
   <link rel="modulepreload" href="js/einstellungen.js">
   <link rel="modulepreload" href="js/hover.js">
   <link rel="modulepreload" href="js/kacheln.js">
   <link rel="modulepreload" href="js/karte.js">
+  <link rel="modulepreload" href="js/profil.js">
   <link rel="modulepreload" href="js/spieler.js">
   <link rel="modulepreload" href="js/verbindung.js">
 </head>
@@ -60,12 +63,33 @@
             <legend>Fragetypen</legend>
             <div class="haken" id="fragetypen-liste"></div>
           </fieldset>
+          <fieldset id="nahverkehr-filter" hidden>
+            <legend>Nahverkehr</legend>
+            <div class="haken drei" id="nahverkehr-arten"></div>
+          </fieldset>
+          <div id="laengen-filter"></div>
         </form>
+        <p id="runden-hinweis" class="runden-hinweis" role="status" hidden></p>
         <button id="eigene" class="knopf breit" disabled>Eigene Runde starten</button>
         <div id="meine-runden-bereich" hidden>
           <h2 class="abschnitt">Deine letzten Runden</h2>
           <ul id="meine-runden" class="runden-liste"></ul>
+          <button id="verlauf-oeffnen" class="knopf breit verlauf-knopf">Alle Runden ansehen</button>
         </div>
+      </div>
+    </section>
+
+    <section id="verlauf" class="blatt-inhalt" hidden>
+      <header class="titel mit-zurueck">
+        <button id="verlauf-zurueck" class="rund-knopf" title="Zur Startseite" aria-label="Zur Startseite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg></button>
+        <h1>Deine Runden</h1>
+      </header>
+      <div class="blatt-koerper">
+        <dl id="verlauf-zahlen" class="kennzahlen" hidden></dl>
+        <div id="verlauf-filter" class="reiter" role="group" aria-label="Runden filtern" hidden></div>
+        <p id="verlauf-status" class="lade-status" role="status"></p>
+        <div id="verlauf-liste"></div>
+        <button id="verlauf-mehr" class="knopf breit" hidden>Mehr anzeigen</button>
       </div>
     </section>
 
@@ -75,6 +99,11 @@
         <h1 id="ende-titel"></h1>
         <p id="ende-text" class="untertitel"></p>
       </header>
+      <nav id="runden-blaettern" class="runden-blaettern" aria-label="Durch deine Runden blättern" hidden>
+        <button id="runde-aelter" class="link">‹ Ältere Runde</button>
+        <span id="runde-position"></span>
+        <button id="runde-neuer" class="link">Neuere Runde ›</button>
+      </nav>
       <div class="blatt-koerper">
         <div id="mitspieler" hidden>
           <h2 class="abschnitt erster">Rangliste <span id="live-punkt" class="live-punkt" title="Live"></span></h2>
@@ -93,10 +122,8 @@
   </aside>
 
   <header id="kopf" class="kasten" hidden>
-    <div class="frage-zeile">
-      <button id="kopf-zurueck" class="rund-knopf" title="Zur Startseite" aria-label="Zur Startseite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5 12 4l8.5 7.5M6 10v10h12V10"/></svg></button>
-      <h2 id="frage-text"></h2>
-    </div>
+    <h2 id="frage-text"></h2>
+    <p id="frage-regel" class="frage-regel" hidden></p>
     <p id="kopf-mitspieler" class="kopf-mitspieler" hidden aria-live="polite"></p>
     <div id="kopf-knoepfe" class="kopf-knoepfe" hidden>
       <button id="kopf-nochmal" class="knopf haupt">Nochmal versuchen</button>
@@ -155,6 +182,13 @@
         <label><input type="checkbox" name="kleingaerten"><i class="muster kleingarten"></i> Kleingärten</label>
         <label><input type="checkbox" name="orte"><i class="muster orte"></i> Sehenswertes</label>
         <label><input type="checkbox" name="planquadrate"><i class="muster netz"></i> Planquadrate</label>
+        <label class="leistung" title="Volle Karte: ganz Leipzig wird im Hintergrund vorgezeichnet, danach ruckelt und lädt beim Zoomen nichts mehr. Braucht bis zu 700 MB Arbeitsspeicher.">Leistung
+          <select id="leistung">
+            <option value="auto">Automatisch</option>
+            <option value="voll">Volle Karte</option>
+            <option value="sparsam">Sparsam</option>
+          </select>
+        </label>
       </form>
     </div>
     <nav id="zoom" class="kasten" aria-label="Zoom">

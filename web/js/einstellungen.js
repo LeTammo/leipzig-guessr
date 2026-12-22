@@ -3,6 +3,7 @@
  * Ohne localStorage (z. B. privater Modus) gelten die Voreinstellungen aus config.js.
  */
 import { STANDARD } from "./config.js";
+import { gueltigerBereich } from "./laenge.js";
 
 const SPEICHER = "leipzig-spiel-einstellungen";
 
@@ -17,14 +18,20 @@ export function ladeEinstellungen() {
     for (const k of Object.keys(e)) {
       if (!(k in gespeichert)) continue;
       if (k === "typen") Object.assign(e.typen, gespeichert.typen);
+      else if (k === "nahverkehr") {
+        for (const a of Object.keys(e.nahverkehr)) e.nahverkehr[a] = gespeichert.nahverkehr?.[a] !== false;
+      } else if (k === "laengen") {
+        for (const t of Object.keys(e.laengen)) if (gueltigerBereich(t, gespeichert.laengen?.[t])) e.laengen[t] = gespeichert.laengen[t];
+      }
       else e[k] = gespeichert[k];
     }
   } catch {}
   if (!Object.values(e.typen).some(Boolean)) e.typen = kopie(STANDARD.typen);
+  if (!Object.values(e.nahverkehr).some(Boolean)) e.nahverkehr = kopie(STANDARD.nahverkehr);
   return e;
 }
 
-function speichere(e) {
+export function speichere(e) {
   try {
     localStorage.setItem(SPEICHER, JSON.stringify(e));
   } catch {}
@@ -49,6 +56,7 @@ export function verbindeFormular(form, e, beiAenderung) {
 
   form.addEventListener("change", (ev) => {
     const feld = ev.target;
+    if (!feld.name) return; // z. B. die Längenregler, siehe main.js
     if (feld.name.startsWith("typ-")) {
       e.typen[feld.name.slice(4)] = feld.checked;
       // mindestens ein Fragetyp bleibt
@@ -67,7 +75,7 @@ export function verbindeFormular(form, e, beiAenderung) {
 
   form.addEventListener("input", (ev) => {
     const feld = ev.target;
-    if (feld.type !== "range") return;
+    if (feld.type !== "range" || !feld.name) return;
     const anzeige = form.querySelector("output");
     if (anzeige) anzeige.textContent = feld.value;
   });

@@ -2,6 +2,7 @@ import { RUNDE, TOLERANZ, PUNKTE, FRAGETYPEN } from "./config.js";
 import { punktInRingen, naechsterPunkt, abstandZuRahmen, formatEntfernung } from "./geometrie.js";
 import { fragetext, fragetypDerKategorie } from "./arten.js";
 import { neuerCode } from "./link.js";
+import { laengeVon, passtInBereich } from "./laenge.js";
 
 // Zuletzt gefragte Elemente, damit neue Runden möglichst andere Fragen bringen
 const SPEICHER = "leipzig-spiel-zuletzt";
@@ -140,6 +141,32 @@ function fragePoolsBauen(daten) {
   return { pools, elTyp };
 }
 
+/** Elemente je Fragetyp, die zu den Einstellungen passen (Länge, Art des Nahverkehrs), ohne Rücksicht auf die Auswahl der Typen. */
+function gefiltertePools(daten, opt) {
+  const { pools } = fragePools(daten);
+  return Object.fromEntries(Object.entries(pools).map(([typ, pool]) => {
+    if (typ === "linie" && opt.nahverkehr) return [typ, pool.filter((el) => opt.nahverkehr[el.art])];
+    const bereich = opt.laengen?.[typ];
+    return [typ, bereich ? pool.filter((el) => passtInBereich(el, typ, bereich)) : pool];
+  }));
+}
+
+/**
+ * Für die Rundenwahl: wie viele Fragen es je Typ gibt.
+ * → { verfuegbar: { typ: Anzahl }, gesamt } (gesamt: über die gewählten Typen)
+ */
+export function rundenVorschau(daten, opt) {
+  const verfuegbar = Object.fromEntries(Object.entries(gefiltertePools(daten, opt)).map(([t, pool]) => [t, pool.length]));
+  const typen = Object.keys(verfuegbar).filter((t) => opt.typen[t] && verfuegbar[t]);
+  return { verfuegbar, gesamt: typen.reduce((s, t) => s + verfuegbar[t], 0) };
+}
+
+/** Kürzeste und längste Straße bzw. Gewässer: [Meter, Meter]. */
+export function laengenGrenzen(daten, typ) {
+  const laengen = fragePools(daten).pools[typ].map(laengeVon);
+  return laengen.length ? [Math.min(...laengen), Math.max(...laengen)] : null;
+}
+
 /**
  * Stellt eine neue Runde zusammen und bevorzugt dabei Fragen, die zuletzt nicht dran waren:
  * Von mehreren zufälligen Codes gewinnt der mit den wenigsten kürzlich gestellten Fragen.
@@ -162,18 +189,19 @@ export function zufallsRunde(daten, opt, versuche = 30) {
 
 /**
  * Stellt die Runde zu einem Code zusammen (gleiche Daten, gleicher Code, gleiche Einstellungen
- * → gleiche Fragen). opt = { fragen: Anzahl, typen: {ortsteil: true, …} }
+ * → gleiche Fragen). opt = { fragen: Anzahl, typen: {ortsteil: true, …}, laengen?: {strasse: [von, bis]},
+ *         nahverkehr?: {tram: true, …} }
  */
 export function neueRunde(daten, opt, code) {
   const zufall = zufallAus(code);
-  const alle = fragePools(daten);
-  const elTyp = alle.elTyp;
+  const { elTyp, pools: allePools } = fragePools(daten);
+  const passend = gefiltertePools(daten, opt);
   const pools = {};
   for (const ft of FRAGETYPEN) {
-    if (opt.typen[ft.schluessel] && alle.pools[ft.schluessel].length) pools[ft.schluessel] = alle.pools[ft.schluessel];
+    if (opt.typen[ft.schluessel] && passend[ft.schluessel].length) pools[ft.schluessel] = passend[ft.schluessel];
   }
   // Falls nichts Passendes ausgewählt ist: alle Fragetypen
-  if (!Object.keys(pools).length) Object.assign(pools, alle.pools);
+  if (!Object.keys(pools).length) Object.assign(pools, allePools);
   const anteile = RUNDE.schwierigkeit;
   const fragen = [];
   const gewaehlt = new Set();
@@ -260,15 +288,22 @@ export function frageSchluessel(frage) {
 }
 
 const schluesselCache = new WeakMap();
-/** Frage zu einem Schlüssel aus frageSchluessel – oder null, wenn es das Element nicht mehr gibt. */
-export function frageAusSchluessel(daten, schluessel) {
+function schluesselIndex(daten) {
   if (!schluesselCache.has(daten)) {
     const index = new Map();
     const listen = { ortsteil: daten.ortsteile, strasse: daten.strassen, linie: daten.linien, haltestelle: daten.haltestellen, ort: daten.orte };
     for (const [typ, liste] of Object.entries(listen)) for (const el of liste) index.set(schluesselVon(typ, el), { typ, el });
     schluesselCache.set(daten, index);
   }
-  const t = typeof schluessel === "string" && schluesselCache.get(daten).get(schluessel);
+  return schluesselCache.get(daten);
+}
+/** Gibt es das Element zu diesem Schlüssel noch? */
+export function frageVorhanden(daten, schluessel) {
+  return schluesselIndex(daten).has(schluessel);
+}
+/** Frage zu einem Schlüssel aus frageSchluessel – oder null, wenn es das Element nicht mehr gibt. */
+export function frageAusSchluessel(daten, schluessel) {
+  const t = typeof schluessel === "string" && schluesselIndex(daten).get(schluessel);
   return t ? linienErgaenzen(daten, frageFuer(t.typ, t.el)) : null;
 }
 
@@ -285,14 +320,37 @@ function toleranz(meter, s) {
  */
 function punkteFuer(abstand, tol, umfang) {
   if (abstand <= tol) return PUNKTE.max;
+  if (abstand >= PUNKTE.nullAb_m) return 0;
   const streifen = umfang * (abstand - tol) + Math.PI * (abstand * abstand - tol * tol);
   const gesaettigt = streifen / (1 + streifen / (PUNKTE.saettigung_km2 * 1e6)); // Überlappung, Stadtgrenze
   const ersatz = Math.sqrt(gesaettigt / Math.PI + tol * tol);
   const w = PUNKTE.laengenGewicht;
   const gewichtet = Math.pow(abstand, 1 - w) * Math.pow(ersatz, w);
-  // Glockenkurve: nah am Ziel flach, bei haelfteBei_m die Hälfte, danach langer Auslauf gegen 0
-  const x = (gewichtet - tol) / PUNKTE.haelfteBei_m;
-  return Math.round(PUNKTE.knapp * Math.pow(0.5, Math.pow(x, PUNKTE.kurve)));
+  // Glockenkurve: nah am Ziel flach. So weit abgesenkt, dass sie bei nullAb_m die 0 erreicht statt lange auszulaufen
+  const glocke = (m) => Math.pow(0.5, Math.pow(m / PUNKTE.haelfteBei_m, PUNKTE.kurve));
+  const sockel = glocke(PUNKTE.nullAb_m);
+  return ohneKleckerbetrag(Math.round((PUNKTE.knapp * (glocke(gewichtet - tol) - sockel)) / (1 - sockel)));
+}
+
+/** Ein paar einzelne Punkte für einen Tipp weit daneben gibt es nicht. */
+const ohneKleckerbetrag = (punkte) => (punkte < PUNKTE.mindestens ? 0 : punkte);
+
+// Übliche Randlänge je Ziel (Meter, siehe punkteFuer) für die Punkteregel. Bewusst nicht die des
+// gefragten Ziels – sonst würde die Regel dessen Größe verraten.
+const UEBLICHER_UMFANG = { ortsteil: 12000, strasse: 1200, linie: 30000, haltestelle: 0, punkt: 0, flaeche: 2000, wasserlinie: 12000 };
+
+/** Kurz, wie es für diese Frage Punkte gibt: „Bis 35 m gibt es 100 Punkte, ab ca. 4 km keine Punkte.“. */
+export function punkteRegel(frage) {
+  const { typ, el } = frage;
+  const flaeche = typ === "ortsteil" || (typ === "ort" && el.geomtyp === "flaeche");
+  const tol = typ === "ort" ? el.radius_m
+    : typ === "haltestelle" ? (el.sbahn ? TOLERANZ.sbahnhof_m : TOLERANZ.haltestelle_m)
+      : TOLERANZ[`${typ}_m`];
+  const umfang = UEBLICHER_UMFANG[typ === "ort" ? (el.geomtyp === "linie" ? "wasserlinie" : el.geomtyp) : typ];
+  let nullAb = 1;
+  while (punkteFuer(nullAb * 1000, tol, umfang) > 0) nullAb += 0.1;
+  const voll = flaeche && !tol ? "Im Gebiet" : `Bis ${tol} m`;
+  return `${voll} gibt es ${PUNKTE.max} Punkte, ab ca. ${Math.round(nullAb)} km keine Punkte.`;
 }
 
 /** Gesamtlänge aller Linienzüge in Metern. */
@@ -358,7 +416,7 @@ export function auswerten(frage, x, y, s) {
   if (frage.typ === "haltestelle" && punkte > 0 && punkte < PUNKTE.max && frage.linienEls?.length) {
     const nah = toleranz(PUNKTE.linieNah_m, s);
     const anLinie = frage.linienEls.some((l) => naechsterPunkt(x, y, l.geom, false).d <= nah);
-    if (!anLinie) punkte -= Math.min(punkte, PUNKTE.abzugFalscheLinie);
+    if (!anLinie) punkte = ohneKleckerbetrag(punkte - PUNKTE.abzugFalscheLinie);
   }
   return {
     richtig: punkte === PUNKTE.max, punkte, abstand: naechster.d, naechster,

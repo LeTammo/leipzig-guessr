@@ -18,6 +18,17 @@ export const FRAGETYPEN = [
   { schluessel: "kultur", name: "Sehenswertes", typ: "ort", ebene: "orte" },
 ];
 
+// Arten des Nahverkehrs (`art` der Linien), einzeln wählbar. Reihenfolge nie ändern (steckt in Rundenlinks).
+export const NAHVERKEHR = { tram: "Tram", bus: "Bus", sbahn: "S-Bahn" };
+
+// Stufen (Meter) für den Längenfilter der eigenen Runde. Rundenlinks speichern die Nummer der Stufe, deshalb
+// bestehende Werte nie ändern oder verschieben (sonst ändern sich alte Links). Höchstens 31 Stufen je Typ.
+export const LAENGEN = {
+  strasse: [0, 100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 700, 800, 900, 1000, 1200, 1400, 1600, 1800,
+    2000, 2500, 3000, 3500, 4000, 4500, 5000, 6000, 7000, Infinity],
+  gewaesser: [0, 500, 1000, 1500, 2000, 2500, 3000, 3500, 4000, 5000, 6000, 8000, 10000, 15000, 20000, 30000, Infinity],
+};
+
 // Fragetext je Art. Ort-Arten sind die Kategorien aus content/orte.json; "fragetyp" ordnet sie
 // zu, ohne Angabe gehören sie zu "Sehenswertes". Steht der Begriff schon im Namen, entfällt er:
 // „Wo liegt der Clara-Zetkin-Park?“ statt „Wo liegt der Park „Clara-Zetkin-Park“?“.
@@ -86,12 +97,14 @@ export const TOLERANZ = {
   ortsteil_m: 0,      // Kulanz über die Fläche hinaus
 };
 
-// Außerhalb der Toleranz fallen die Punkte ab `knapp` und erreichen bei `nullAb` Metern
-// hinter der Toleranzgrenze 0. `kurve` > 1 lässt sie anfangs schneller fallen.
+// Außerhalb der Toleranz fallen die Punkte ab `knapp` und erreichen spätestens bei `nullAb_m` Metern 0.
+// `kurve` > 1 lässt sie nah am Ziel langsamer fallen.
 export const PUNKTE = {
   max: 100,
   knapp: 95,
-  haelfteBei_m: 2000, // gewichteter Abstand (siehe punkteFuer in spiel.js) für die Hälfte der Punkte
+  nullAb_m: 4000,     // ab diesem Abstand gibt es nichts mehr
+  mindestens: 6,      // weniger lohnt nicht und zählt als 0
+  haelfteBei_m: 2000, // Breite der Glockenkurve (gewichteter Abstand, siehe punkteFuer in spiel.js)
   kurve: 1.6,
   laengenGewicht: 0.3, // 0 = nur Abstand zählt, 1 = voll nach Zufallstrefferfläche gewichtet
   saettigung_km2: 60,
@@ -111,7 +124,10 @@ export const STANDARD = {
   kleingaerten: true,
   orte: false, // macht Orts-Fragen leichter
   planquadrate: false,
+  leistung: "auto", // auto | voll | sparsam, siehe profil.js
   // Rundenwahl
   fragen: 10,
   typen: Object.fromEntries(FRAGETYPEN.map((t) => [t.schluessel, t.standard !== false])),
+  nahverkehr: Object.fromEntries(Object.keys(NAHVERKEHR).map((a) => [a, true])),
+  laengen: Object.fromEntries(Object.entries(LAENGEN).map(([t, stufen]) => [t, [0, stufen.length - 1]])),
 };

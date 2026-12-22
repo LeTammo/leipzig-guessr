@@ -24,6 +24,19 @@ npm test
 Ohne Server (`python3 -m http.server 8000 --directory web`) läuft das Spiel weiter, nur ohne
 Mitspieler: Runden und Antworten bleiben dann im Browser.
 
+## Eigene Runden und Verlauf
+
+- Die Rundenwahl zeigt je Fragetyp, wie viele Fragen es gibt. Straßen und Gewässer lassen sich nach Länge eingrenzen
+  (Stufen: `LAENGEN` in `web/js/config.js`), der Nahverkehr nach Tram, Bus und S-Bahn; die Auswahl steckt mit im Link.
+  Getrennte Fahrbahnen zählen einmal, bei Seen gilt die größte Ausdehnung (`web/js/laenge.js`).
+- „Alle Runden ansehen“ zeigt den ganzen Verlauf. Aus einer Auswertung dort blättert man direkt zur nächsten.
+
+## Leistung
+
+`web/js/profil.js` wählt nach Gerät, wie viel Karte im Voraus gezeichnet wird: kräftige PCs die ganze Stadt in mehreren
+Maßstäben (rund 450 MB), schwächere nur die groben, Handys nur das Sichtbare. Von Hand umstellen: Kartenebenen →
+Leistung. Mit `?debug` in der Adresse einer Runde erscheinen Messwerte.
+
 ## Mehrspieler
 
 `server/` ist ein kleiner Node-Server ohne Abhängigkeiten (`node:http`, `node:sqlite`). Er liefert

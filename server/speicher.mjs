@@ -98,6 +98,8 @@ export class Speicher {
                         (SELECT COUNT(*) FROM antworten a WHERE a.runde = t.runde AND a.spieler = t.spieler) AS beantwortet,
                         (SELECT COALESCE(SUM(punkte), 0) FROM antworten a WHERE a.runde = t.runde AND a.spieler = t.spieler) AS punkte,
                         (SELECT COUNT(*) FROM teilnahmen u WHERE u.runde = t.runde) AS spieler,
+                        (SELECT COUNT(*) FROM (SELECT SUM(punkte) AS p FROM antworten a WHERE a.runde = t.runde GROUP BY a.spieler)
+                          WHERE p > (SELECT COALESCE(SUM(punkte), 0) FROM antworten a WHERE a.runde = t.runde AND a.spieler = t.spieler)) + 1 AS platz,
                         COALESCE((SELECT MAX(zeit) FROM antworten a WHERE a.runde = t.runde AND a.spieler = t.spieler), t.beitritt) AS zuletzt
                       FROM teilnahmen t JOIN runden r ON r.code = t.runde
                       WHERE t.spieler = ? ORDER BY t.beitritt DESC LIMIT ?`),
@@ -190,12 +192,12 @@ export class Speicher {
     this.sql.spielerGesehen.run(jetzt, id);
     this.sql.sitzungGesehen.run(jetzt, hash);
   }
-  /** Codes aller Runden, an denen der Spieler teilnimmt. */
   /** → { runden, zuletzt }: in wie vielen Runden der Spieler schon geantwortet hat, und wann zuletzt */
   gespielt(id) {
     const g = this.sql.gespielt.get(id);
     return { runden: g.runden, zuletzt: g.zuletzt ?? null };
   }
+  /** Codes aller Runden, an denen der Spieler teilnimmt. */
   rundenVon(id) {
     return this.sql.rundenVon.all(id).map((r) => r.runde);
   }
@@ -231,9 +233,10 @@ export class Speicher {
     const r = this.sql.antwortNeu.run(code, spieler, a.nr, a.x, a.y, a.massstab, a.punkte, a.abstand, a.nx, a.ny, Date.now());
     return r.changes > 0;
   }
+  /** Runden des Spielers, neueste zuerst; anzahl = -1: alle. */
   meineRunden(spieler, anzahl = 20) {
     return this.sql.meineRunden.all(spieler, anzahl).map((r) => ({
-      code: r.code, beitritt: r.beitritt, zuletzt: r.zuletzt, beantwortet: r.beantwortet, punkte: r.punkte, spieler: r.spieler,
+      code: r.code, beitritt: r.beitritt, zuletzt: r.zuletzt, beantwortet: r.beantwortet, punkte: r.punkte, spieler: r.spieler, platz: r.platz,
       fragen: JSON.parse(r.fragen),
     }));
   }
